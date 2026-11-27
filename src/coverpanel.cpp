@@ -540,22 +540,28 @@ void CoverPanel::buildFor(ExCoverKind kind) {
         break;
     case ExCoverKind::C613:
         // _613: назначение предметов — + showp/bagain
+        // Верно/Неверно на высоту кнопки (34) выше исходных Top=128
         begin(11, 3);
         next(762, 3);
         showp = makeButton(QStringLiteral("showp.png"), 762, 62);
         again(762, 118);
         addCounters(303, 64, 519, 64, false);
-        rightWrong(288, 128, 531, 128);
+        rightWrong(288, 94, 531, 94);
         dcorrect->hide();
         dincorrect->hide();
         break;
     case ExCoverKind::C614:
         // _614: рисование по памяти — begin/next/showp (hidep/showp из 6.1.4)
+        // В Designer Size=100×24, но SizeMode=AutoSize → реальный размер PNG (274×34).
         begin(3, 3);
         next(762, 3);
         showp = new ImageButton(this);
-        showp->setGeometry(342, 84, 100, 24);
-        showp->setImagePath(ExAssets::exnPath(QStringLiteral("6.1.4/hidep.png")));
+        {
+            const QString hidePath = ExAssets::exnPath(QStringLiteral("6.1.4/hidep.png"));
+            showp->setImagePath(hidePath);
+            const QPixmap pm(hidePath);
+            showp->setGeometry(342, 84, pm.isNull() ? 189 : pm.width(), pm.isNull() ? 34 : pm.height());
+        }
         showp->setCursor(Qt::PointingHandCursor);
         showp->hide();
         break;

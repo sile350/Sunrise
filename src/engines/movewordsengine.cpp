@@ -220,7 +220,7 @@ void MovewordsEngine::rebuild(bool resetState) {
         {"3.1.1", 500, 100, 0},  {"3.1.2", 300, 150, 0},  {"3.2.3", 300, 100, 0}, {"3.2.4", 380, 200, 0},
         {"5.1.5", 0, 0, 0}, {"5.2.1", 0, 0, 0},
         // 6.1.2/3: смещения экрана пациента (uprSpace), не Top обложки врача
-        {"6.1.2", 300, 100, 21}, {"6.1.3", 400, 50, 21}, {"6.1.4", 0, 0, 0},
+        {"6.1.2", 300, 100, 21}, {"6.1.3", 80, 30, 21}, {"6.1.4", 0, 0, 0},
         {"7.1.1", 0, 0, 0}, {"7.1.2", 0, 0, 0}, {"7.2.1", 200, 0, 0}};
     m_hx = 3;
     m_hy = 21;
@@ -1085,11 +1085,16 @@ void MovewordsEngine::build612() {
     const int key = currentEx + 1;
     const QPoint off = carray.value(key);
     const QPoint base = cr.value(key);
+    // Врач: smaller=80, second = base − coords*80/100.
+    // Пациент (showall): smaller=100, координаты *100/80 — части стыкуются без зазора.
+    const int docX0 = 250 + base.x();
+    const int docY0 = 35 + base.y();
+    const int docX1 = docX0 - off.x() * 80 / 100;
+    const int docY1 = docY0 - off.y() * 80 / 100;
     const auto toScene = [](int v) { return v * 100 / 80; };
 
-    const int i0 = addImage(path1, toScene(250 + base.x()), toScene(35 + base.y()), QStringLiteral("base"), 80);
-    // В сцене (*100/80) смещение дорисовки = −coords (см. d6.1.2 / i6.1.2 showall).
-    const int i1 = addImage(path2, sprites[i0].x - off.x(), sprites[i0].y - off.y(), QStringLiteral("second"), 80);
+    const int i0 = addImage(path1, toScene(docX0), toScene(docY0), QStringLiteral("base"), 100);
+    const int i1 = addImage(path2, toScene(docX1), toScene(docY1), QStringLiteral("second"), 100);
     sprites[i1].opacity = 100.0 / 255.0;
     if (!showAll) {
         sprites[i1].doctorOnly = true;
@@ -1128,36 +1133,43 @@ void MovewordsEngine::build613() {
     const QString ansWhat = tmp[3].trimmed();
     const QString ansFun = tmp[4].trimmed();
 
-    // smaller=80 → сцена *100/80
-    const auto S = [](int v) { return v * 100 / 80; };
-    addImage(dataPath(QStringLiteral("%1.png").arg(currentEx)), S(200), S(150), QStringLiteral("pic"), 80);
+    constexpr int kFont = 34;
+    constexpr int kGap = 28;   // зазор между вариантами
+    constexpr int kLeft = 80;
+    constexpr int kRowGap = 28; // зазор между строками «Что это» / «Назначение»
 
-    auto addQuest = [&](const QString &text, int x, int y, const QString &name) {
-        addText(text, S(x), S(y), 22, Qt::black, name, false, 100);
-    };
-    addQuest(QStringLiteral("Что это:"), 100, 400, QStringLiteral("quest"));
-
-    const bool show = (p1 == QLatin1String("show"));
-    if (show && what.size() >= 3) {
-        int prev = sprites.size() - 1;
-        for (int k = 0; k < 3; ++k) {
-            const QString nm = (ansWhat == QString::number(k + 1)) ? QStringLiteral("1cword") : QStringLiteral("1word");
-            const int i = addText(what[k].trimmed(), sprites[prev].x + sprites[prev].w, S(400), 22, Qt::black, nm, false, 100);
-            prev = i;
-        }
+    // Картинка крупнее (100% вместо 80%), сверху по центру зоны задания.
+    const int pic = addImage(dataPath(QStringLiteral("%1.png").arg(currentEx)), kLeft, 40, QStringLiteral("pic"), 100);
+    sprites[pic].x = (1600 - sprites[pic].w) / 2;
+    if (sprites[pic].x < kLeft) {
+        sprites[pic].x = kLeft;
     }
 
-    const int qx = (currentEx == 42) ? 0 : 100;
-    addQuest(QStringLiteral("Назначение:"), qx, 450, QStringLiteral("quest"));
-    if (show && fun.size() >= 3) {
-        int prev = sprites.size() - 1;
-        for (int k = 0; k < 3; ++k) {
-            const QString nm = (ansFun == QString::number(k + 1)) ? QStringLiteral("2cword") : QStringLiteral("2word");
-            const int i = addText(fun[k].trimmed(), sprites[prev].x + sprites[prev].w, S(450), 22, Qt::black, nm, false, 100);
-            prev = i;
+    const bool show = (p1 == QLatin1String("show"));
+    int y = sprites[pic].y + sprites[pic].h + 50;
+
+    auto addOptionRow = [&](const QString &label, const QStringList &opts, const QString &ans,
+                            QChar kind, int rowY) {
+        const int qi = addText(label, kLeft, rowY, kFont, Qt::black, QStringLiteral("quest"), false, 100);
+        int x = sprites[qi].x + sprites[qi].w + kGap;
+        if (show && opts.size() >= 3) {
+            for (int k = 0; k < 3; ++k) {
+                const QString nm = (ans == QString::number(k + 1))
+                                       ? (QString(kind) + QStringLiteral("cword"))
+                                       : (QString(kind) + QStringLiteral("word"));
+                const int i = addText(opts[k].trimmed(), x, rowY, kFont, Qt::black, nm, false, 100);
+                x = sprites[i].x + sprites[i].w + kGap;
+            }
         }
-        // Кнопка Done только у пациента при показанных вариантах (i6.1.3).
-        addDoneButton(1500 - 300 - 15, 650 + 50);
+        return sprites[qi].h;
+    };
+
+    const int h1 = addOptionRow(QStringLiteral("Что это:"), what, ansWhat, QLatin1Char('1'), y);
+    y += h1 + kRowGap;
+    addOptionRow(QStringLiteral("Назначение:"), fun, ansFun, QLatin1Char('2'), y);
+
+    if (show) {
+        addDoneButton(1580, 820);
         sprites.last().patientOnly = true;
     }
 
