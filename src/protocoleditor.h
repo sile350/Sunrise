@@ -16,6 +16,8 @@ public:
 
     void showEntries(const QString &preambleHtml, const QList<ExProtocol::Entry> &entries, bool editable = true);
     void showMessage(const QString &text);
+    // Запас прокрутки под панелью задач (как bottomPad 240 на страницах упражнений).
+    void setBottomScrollPad(int px);
     QList<ExProtocol::Entry> &entries() { return m_entries; }
     // Немедленно перенести отложенные правки в модели (перед печатью, уходом со страницы).
     void flushEdits();

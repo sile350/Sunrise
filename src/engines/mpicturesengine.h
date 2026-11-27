@@ -5,12 +5,13 @@
 
 #include <QPair>
 #include <QStringList>
+#include <QTimer>
 
 // Порт Engines\mpictures.cs для упражнений 1.1.2/1.1.3, 1.1.4, 1.2.1, 1.2.3, 2.2.1.
 class MPicturesEngine : public ExEngine {
     Q_OBJECT
 public:
-    explicit MPicturesEngine(QObject *parent = nullptr) : ExEngine(parent) {}
+    explicit MPicturesEngine(QObject *parent = nullptr);
 
     // Конфигурация (выставляется обложкой перед rebuild()).
     QString runtime;      // "1.1.2" | "1.1.4" | "1.2.1" | "1.2.3" | "2.2.1"
@@ -41,6 +42,15 @@ private:
     void build121();
     void build123();
     void build221();
+    void build713();
+    void build714();
+    void build715();
+    void build717();
+    void build718();
+    void build719();
+    void setClockTime(const QString &timeUnderscore);
+    QString getClockTime() const;
+    void stepClockHand(bool right);
     void pressDone112();
     void releaseSeries();
     void resetDoneState();
@@ -82,6 +92,14 @@ private:
     SeriesInfo m_series;
     QString m_hint;
     bool m_hintVisible = false;
+    int m_pairSel = -1; // 7.1.3 / 7.1.4: первая выбранная картинка
+    QString m_mathAnswer; // 7.1.5: правильный ответ
+    QString m_mathInput;  // 7.1.5: ввод пациента
+    QString m_mathExpr;   // 7.1.5: текст примера (для rebuild)
+    QString m_clockAnswer;
+    QString m_clockHand = QStringLiteral("min");
+    QTimer m_clockTimer;
+    bool m_clockStepRight = true;
 };
 
 #endif

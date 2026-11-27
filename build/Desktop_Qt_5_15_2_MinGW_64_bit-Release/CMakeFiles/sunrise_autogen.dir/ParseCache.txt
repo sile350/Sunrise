@@ -1978,12 +1978,14 @@ D:/projects/DokitLab/sunrise/src/engines/mpicturesengine.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/QRect
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/QString
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/QStringList
+ mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/QTimer
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/QVector
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qalgorithms.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qarraydata.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qatomic.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qatomic_cxx11.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qbasicatomic.h
+ mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qbasictimer.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qbytearray.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qbytearraylist.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qchar.h
@@ -2031,6 +2033,7 @@ D:/projects/DokitLab/sunrise/src/engines/mpicturesengine.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qsysinfo.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qsystemdetection.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qtcore-config.h
+ mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qtimer.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qtypeinfo.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qvarlengtharray.h
  mdp:D:/Qt/5.15.2/mingw81_64/include/QtCore/qvector.h

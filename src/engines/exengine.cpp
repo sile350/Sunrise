@@ -396,7 +396,24 @@ void ExCanvas::paintEvent(QPaintEvent *) {
         const QPixmap &pm = (!m_patient && !sp.doctorPix.isNull()) ? sp.doctorPix : sp.pix;
         const int drawY = sp.viewY(m_patient);
         if (!pm.isNull()) {
-            p.drawPixmap(sp.x, drawY, pm);
+            const qreal oldOp = p.opacity();
+            if (sp.opacity < 1.0) {
+                p.setOpacity(sp.opacity);
+            }
+            if (sp.angle != 0) {
+                const int cx = sp.pivotX >= 0 ? sp.pivotX : (sp.x + sp.w / 2);
+                const int cy = sp.pivotY >= 0 ? sp.pivotY : (drawY + sp.h / 2);
+                p.save();
+                p.translate(cx, cy);
+                p.rotate(sp.angle);
+                p.drawPixmap(sp.x - cx, drawY - cy, pm);
+                p.restore();
+            } else {
+                p.drawPixmap(sp.x, drawY, pm);
+            }
+            if (sp.opacity < 1.0) {
+                p.setOpacity(oldOp);
+            }
         }
         const QRect r(sp.x, drawY, sp.w, sp.h);
         if (sp.tint.alpha() > 0) {

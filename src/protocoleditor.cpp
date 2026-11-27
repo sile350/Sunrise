@@ -64,6 +64,16 @@ void ProtocolEditor::showMessage(const QString &text) {
     m_dirty = false;
 }
 
+void ProtocolEditor::setBottomScrollPad(int px) {
+    QTextFrame *root = document()->rootFrame();
+    if (!root) {
+        return;
+    }
+    QTextFrameFormat fmt = root->frameFormat();
+    fmt.setBottomMargin(qMax(0, px));
+    root->setFrameFormat(fmt);
+}
+
 void ProtocolEditor::keepCursorInCells() {
     if (m_loading || m_restoring || isReadOnly()) {
         return;

@@ -1,11 +1,18 @@
 #include "mpicturesengine.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QRandomGenerator>
 #include <QSet>
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
+
+MPicturesEngine::MPicturesEngine(QObject *parent) : ExEngine(parent) {
+    m_clockTimer.setInterval(40);
+    connect(&m_clockTimer, &QTimer::timeout, this, [this]() { stepClockHand(m_clockStepRight); });
+}
 
 namespace {
 
@@ -77,6 +84,33 @@ void MPicturesEngine::rebuild(bool newPicks) {
         build123();
     } else if (runtime == QLatin1String("2.2.1")) {
         build221();
+    } else if (runtime == QLatin1String("7.1.3")) {
+        if (newPicks) {
+            m_pairSel = -1;
+        }
+        build713();
+    } else if (runtime == QLatin1String("7.1.4")) {
+        if (newPicks) {
+            m_pairSel = -1;
+        }
+        build714();
+    } else if (runtime == QLatin1String("7.1.5")) {
+        if (newPicks) {
+            m_mathInput.clear();
+            m_mathAnswer.clear();
+            m_mathExpr.clear();
+            m_hint.clear();
+        }
+        build715();
+    } else if (runtime == QLatin1String("7.1.7")) {
+        build717();
+    } else if (runtime == QLatin1String("7.1.8")) {
+        if (newPicks) {
+            m_clockHand = QStringLiteral("min");
+        }
+        build718();
+    } else if (runtime == QLatin1String("7.1.9")) {
+        build719();
     }
     m_assign = QVector<int>(sprites.size(), -1);
     emit changed();
@@ -734,6 +768,371 @@ void MPicturesEngine::build221() {
     sprites[i].name = QStringLiteral("story");
 }
 
+// 7.1.3: 4×4 сетка цифр разными шрифтами; пара с одинаковым первым символом имени → «… копия.png».
+void MPicturesEngine::build713() {
+    const int level = qBound(1, currentEx, 3);
+    QDir dir(ExAssets::exnPath(QStringLiteral("7.1.3/%1").arg(level)));
+    QStringList files = dir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
+    QStringList stems;
+    for (const QString &f : files) {
+        if (!f.contains(QStringLiteral("копия"))) {
+            stems.append(QFileInfo(f).completeBaseName());
+        }
+    }
+    if (stems.size() < 16) {
+        return;
+    }
+    QVector<int> order(16);
+    for (int i = 0; i < 16; ++i) {
+        order[i] = i;
+    }
+    order = shuffled(order);
+    int count = 0;
+    for (int row = 0; row < 4; ++row) {
+        int docX = 100;
+        const int docY = 100 + row * 130;
+        for (int col = 0; col < 4; ++col) {
+            Q_UNUSED(col);
+            const QString stem = stems[order[count++]];
+            const int i = addSprite();
+            // Пациент: smaller=100; врач строил при 70 — шаг по ширине 70%, координаты *100/70
+            sprites[i].setImage(dir.absoluteFilePath(stem + QStringLiteral(".png")), 100);
+            const int docW = sprites[i].w * 70 / 100;
+            sprites[i].x = pc(docX) + kBoxX;
+            sprites[i].y = pc(docY) + kBoxY;
+            sprites[i].name = stem;
+            docX += docW;
+        }
+    }
+}
+
+// 7.1.4: две сетки 3×4 (o / os); совпадение имён → «зелёный» PNG.
+void MPicturesEngine::build714() {
+    const int level = qBound(1, currentEx, 3);
+    auto loadGrid = [&](const QString &sub, int docY0, int countTarget) {
+        QDir dir(ExAssets::exnPath(QStringLiteral("7.1.4/%1").arg(sub)));
+        QStringList files = dir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
+        QStringList stems;
+        for (const QString &f : files) {
+            if (!f.contains(QStringLiteral("копия")) && !f.contains(QStringLiteral("зеленый"))) {
+                stems.append(QFileInfo(f).completeBaseName());
+            }
+        }
+        if (stems.isEmpty()) {
+            return;
+        }
+        QVector<int> order(stems.size());
+        for (int i = 0; i < order.size(); ++i) {
+            order[i] = i;
+        }
+        order = shuffled(order);
+        const int n = qMin(countTarget, order.size());
+        int idx = 0;
+        for (int row = 0; row < 3 && idx < n; ++row) {
+            int docX = 100;
+            const int docY = docY0 + row * 83;
+            for (int col = 0; col < 4 && idx < n; ++col) {
+                const QString stem = stems[order[idx++]];
+                const int i = addSprite();
+                sprites[i].setImage(dir.absoluteFilePath(stem + QStringLiteral(".png")), 70);
+                sprites[i].x = pc(docX) + kBoxX;
+                sprites[i].y = pc(docY) + kBoxY;
+                sprites[i].name = stem;
+                sprites[i].name2 = sub; // o vs os
+                docX = int((sprites[i].x - kBoxX) * 70 / 100) + sprites[i].w;
+            }
+        }
+    };
+    loadGrid(QString::number(level) + QStringLiteral("o"), 20, 12);
+  // 3 ряда × 83 + зазор 20+30 как d7.1.4
+    loadGrid(QString::number(level) + QStringLiteral("os"), 20 + 3 * 83 + 50, 12);
+}
+
+// 7.1.5: пример + цифровая клавиатура; Done сверяет m_mathInput с m_mathAnswer.
+void MPicturesEngine::build715() {
+    const bool single = (p2 != QStringLiteral("Двузначные"));
+    auto rnd = [](int a, int b) { return a + int(QRandomGenerator::global()->bounded(b - a + 1)); };
+    int x = 0, y = 0, z = 0, w = 0;
+    QString expr;
+    if (m_mathAnswer.isEmpty() || m_mathExpr.isEmpty()) {
+        if (p1 == QStringLiteral("x+y=?")) {
+            x = single ? rnd(0, 9) : rnd(11, 99);
+            y = rnd(0, 9);
+            z = x + y;
+            expr = QStringLiteral("%1+%2=").arg(x).arg(y);
+            m_mathAnswer = QString::number(z);
+        } else if (p1 == QStringLiteral("x-y=?")) {
+            do {
+                x = single ? rnd(0, 9) : rnd(11, 99);
+                y = rnd(0, 9);
+                z = x - y;
+            } while (z < 0);
+            expr = QStringLiteral("%1-%2=").arg(x).arg(y);
+            m_mathAnswer = QString::number(z);
+        } else if (p1 == QStringLiteral("x:y=?")) {
+            y = rnd(1, 9);
+            z = rnd(1, 9);
+            x = y * z;
+            expr = QStringLiteral("%1:%2=").arg(x).arg(y);
+            m_mathAnswer = QString::number(z);
+        } else if (p1 == QStringLiteral("x+y+z=?")) {
+            x = rnd(0, 9);
+            y = rnd(0, 9);
+            z = rnd(0, 9);
+            w = x + y + z;
+            expr = QStringLiteral("%1+%2+%3=").arg(x).arg(y).arg(z);
+            m_mathAnswer = QString::number(w);
+        } else if (p1 == QStringLiteral("x+y-z=?")) {
+            do {
+                x = rnd(0, 9);
+                y = rnd(0, 9);
+                z = rnd(0, 9);
+                w = x + y - z;
+            } while (w < 0);
+            expr = QStringLiteral("%1+%2-%3=").arg(x).arg(y).arg(z);
+            m_mathAnswer = QString::number(w);
+        } else { // x?y=z
+            x = rnd(0, 9);
+            y = rnd(0, 9);
+            z = x + y;
+            expr = QStringLiteral("%1?%2=%3").arg(x).arg(y).arg(z);
+            m_mathAnswer = QStringLiteral("+");
+        }
+    }
+    if (!m_mathExpr.isEmpty()) {
+        expr = m_mathExpr;
+    }
+    if (expr.isEmpty()) {
+        return;
+    }
+    m_mathExpr = expr;
+
+    const int title = addSprite();
+    sprites[title].setText(QStringLiteral("Введите правильный ответ"), 28, Qt::black);
+    sprites[title].x = (1920 - sprites[title].w) / 2;
+    sprites[title].y = 120;
+    sprites[title].name = QStringLiteral("txt");
+
+    const int eq = addSprite();
+    sprites[eq].setText(expr + m_mathInput, 44, Qt::black);
+    sprites[eq].x = (1920 - sprites[eq].w) / 2;
+    sprites[eq].y = 280;
+    sprites[eq].name = QStringLiteral("expr");
+
+    // Клавиатура 0–9, clean (x), enter
+    const QStringList keys = {QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3"),
+                              QStringLiteral("4"), QStringLiteral("5"), QStringLiteral("6"),
+                              QStringLiteral("7"), QStringLiteral("8"), QStringLiteral("9"),
+                              QStringLiteral("x"), QStringLiteral("0"), QStringLiteral("enter")};
+    int kx = 700;
+    int ky = 450;
+    for (int i = 0; i < keys.size(); ++i) {
+        const QString &k = keys[i];
+        const QString file = (k == QLatin1String("x")) ? QStringLiteral("x.png")
+                             : (k == QLatin1String("enter")) ? QStringLiteral("enter.png")
+                                                            : (k + QStringLiteral(".png"));
+        const int ki = addSprite();
+        sprites[ki].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/") + file));
+        sprites[ki].x = kx;
+        sprites[ki].y = ky;
+        sprites[ki].name = QStringLiteral("key_") + k;
+        kx += sprites[ki].w + 10;
+        if ((i + 1) % 3 == 0) {
+            kx = 700;
+            ky += sprites[ki].h + 10;
+        }
+    }
+    if (p1 == QStringLiteral("x?y=z")) {
+        static const char *ops[] = {"-", ":", "+", "x"};
+        int ox = 350;
+        for (int o = 0; o < 4; ++o) {
+            const QString opCh = QString::fromLatin1(ops[o]);
+            const QString file =
+                (opCh == QLatin1String(":")) ? QStringLiteral("r.png") : (opCh + QStringLiteral(".png"));
+            const int oi = addSprite();
+            sprites[oi].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/") + file), 80);
+            sprites[oi].x = ox;
+            sprites[oi].y = 550;
+            sprites[oi].name = QStringLiteral("key_op");
+            sprites[oi].name2 = QString::fromLatin1(ops[o]);
+            ox += sprites[oi].w + 50;
+        }
+    }
+    addDoneButton(pc(1500 - 250), pc(600 + 135));
+}
+
+void MPicturesEngine::setClockTime(const QString &timeUnderscore) {
+    const QStringList tmp = timeUnderscore.split(QLatin1Char('_'));
+    if (tmp.size() < 2) {
+        return;
+    }
+    const int mi = indexByName(QStringLiteral("marray"));
+    const int hi = indexByName(QStringLiteral("harray"));
+    if (mi < 0 || hi < 0) {
+        return;
+    }
+    bool ok = false;
+    const int mins = tmp[1].toInt(&ok);
+    if (!ok) {
+        return;
+    }
+    sprites[mi].angle = mins * 6.0 + 30 * 6.0;
+    const double pr = mins * 100.0 / 60.0;
+    const double hour = tmp[0].toDouble() + pr / 100.0;
+    const double tomin = std::floor((hour - 12.0) * 5.0);
+    sprites[hi].angle = tomin * 6.0 + 45 * 6.0;
+}
+
+QString MPicturesEngine::getClockTime() const {
+    const int mi = indexByName(QStringLiteral("marray"));
+    const int hi = indexByName(QStringLiteral("harray"));
+    if (mi < 0 || hi < 0) {
+        return {};
+    }
+    int min = int(sprites[mi].angle / 6.0) - 30;
+    double hours = std::floor((sprites[hi].angle / 6.0 - 45.0) / 5.0) + 12.0;
+    if (min < 0) {
+        min += 60;
+    }
+    return QStringLiteral("%1:%2").arg(int(hours)).arg(min);
+}
+
+void MPicturesEngine::stepClockHand(bool right) {
+    const QString hand = m_clockHand == QStringLiteral("hour") ? QStringLiteral("harray") : QStringLiteral("marray");
+    const int i = indexByName(hand);
+    if (i < 0) {
+        return;
+    }
+    sprites[i].angle += right ? 1.0 : -1.0;
+    emit changed();
+}
+
+// 7.1.8: образец справа, часы слева, поворот стрелок, done с допуском ±0.3 ч/мин.
+void MPicturesEngine::build718() {
+    const QStringList lines = ExAssets::readLines(ExAssets::exnPath(QStringLiteral("7.1.8/data.txt")));
+    const int ex = qBound(1, currentEx, lines.size());
+    if (lines.isEmpty()) {
+        return;
+    }
+    m_clockAnswer = lines.at(ex - 1).trimmed();
+    const QString base = QStringLiteral("7.1.8/");
+
+    const int title = addSprite();
+    sprites[title].setText(QStringLiteral("Установите время на часах слева, как на часах справа"), 20, Qt::black);
+    sprites[title].setCenterX(1920);
+    sprites[title].y = pc(100 + 98);
+
+    const QString samplePng = base + QString::number(ex) + QStringLiteral(". ") + m_clockAnswer + QStringLiteral(".png");
+    const int sample = addSprite();
+    sprites[sample].setImage(ExAssets::exnPath(samplePng), 80);
+    sprites[sample].x = pc(1300 - 150);
+    sprites[sample].y = pc(300);
+
+    const int clock = addSprite();
+    sprites[clock].setImage(ExAssets::exnPath(base + QStringLiteral("clock2.png")), 80);
+    sprites[clock].x = pc(310);
+    sprites[clock].y = pc(300);
+    sprites[clock].name = QStringLiteral("clock");
+
+    const int bx = pc(310);
+    const int by = pc(300);
+    const int mHand = addSprite();
+    sprites[mHand].setImage(ExAssets::exnPath(base + QStringLiteral("marray.png")), 80);
+    sprites[mHand].x = bx + pc(277 * 80 / 100);
+    sprites[mHand].y = by + pc(301 * 80 / 100);
+    sprites[mHand].name = QStringLiteral("marray");
+    sprites[mHand].pivotX = bx + pc(295 * 80 / 100);
+    sprites[mHand].pivotY = by + pc(304 * 80 / 100);
+
+    const int hHand = addSprite();
+    sprites[hHand].setImage(ExAssets::exnPath(base + QStringLiteral("harray.png")), 80);
+    sprites[hHand].x = bx + pc(300 * 80 / 100);
+    sprites[hHand].y = by + pc(283 * 80 / 100);
+    sprites[hHand].name = QStringLiteral("harray");
+    sprites[hHand].pivotX = bx + pc(295 * 80 / 100);
+    sprites[hHand].pivotY = by + pc(304 * 80 / 100);
+
+    const int bright = addSprite();
+    sprites[bright].setImage(ExAssets::exnPath(base + QStringLiteral("right.png")), 100);
+    sprites[bright].x = pc(830);
+    sprites[bright].y = pc(520);
+    sprites[bright].name = QStringLiteral("bright");
+
+    const int bleft = addSprite();
+    sprites[bleft].setImage(ExAssets::exnPath(base + QStringLiteral("left.png")), 100);
+    sprites[bleft].x = pc(90);
+    sprites[bleft].y = pc(520);
+    sprites[bleft].name = QStringLiteral("bleft");
+
+    const int bmin = addSprite();
+    sprites[bmin].setImage(ExAssets::exnPath(base + QStringLiteral("mon.png")), 100);
+    sprites[bmin].x = pc(90 + 280);
+    sprites[bmin].y = pc(820);
+    sprites[bmin].name = QStringLiteral("bmin");
+
+    const int bhour = addSprite();
+    sprites[bhour].setImage(ExAssets::exnPath(base + QStringLiteral("hoff.png")), 100);
+    sprites[bhour].x = sprites[bmin].x + sprites[bmin].w;
+    sprites[bhour].y = pc(820);
+    sprites[bhour].name = QStringLiteral("bhour");
+
+    addDoneButton(pc(1500 + 40), pc(800 + 35));
+    setClockTime(QStringLiteral("13_10"));
+}
+
+// 7.1.7: одна наложенная картинка; p1=уровень 1..3, p3=« Подсказка» или пусто.
+void MPicturesEngine::build717() {
+    const int level = qBound(1, p1.toInt() > 0 ? p1.toInt() : 1, 3);
+    const int ex = qBound(1, currentEx, 9);
+    const QString hint = p3; // « Подсказка» или ""
+    const QString path = ExAssets::exnPath(
+        QStringLiteral("7.1.7/%1/%1.%2%3.png").arg(level).arg(ex).arg(hint));
+    const int i = addSprite();
+    sprites[i].setImage(path);
+    if (!sprites[i].pix.isNull()) {
+        sprites[i].w = sprites[i].pix.width();
+        sprites[i].h = sprites[i].pix.height();
+    }
+    sprites[i].x = (1920 - sprites[i].w) / 2;
+    sprites[i].y = 120;
+    sprites[i].name = QStringLiteral("pic");
+}
+
+// 7.1.9: вертикальный текст; p1 = down|up.
+void MPicturesEngine::build719() {
+    const QStringList lines = ExAssets::readLines(ExAssets::exnPath(QStringLiteral("7.1.9/data.txt")));
+    if (currentEx < 1 || currentEx > lines.size()) {
+        return;
+    }
+    const QStringList parts = lines[currentEx - 1].split(QLatin1Char(';'));
+    if (parts.size() < 2) {
+        return;
+    }
+    const bool down = (p1 != QStringLiteral("up"));
+    const QStringList wordsDown = parts[0].trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const QStringList wordsUp = parts[1].trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    int docX = 700;
+    const int colStep = 100;
+    for (int wi = 0; wi < wordsDown.size(); ++wi) {
+        const QString w = down ? wordsDown.at(wi) : wordsUp.value(wi);
+        int docY = 220;
+        for (QChar ch : w) {
+            const int i = addSprite();
+            sprites[i].setText(QString(ch), 70, Qt::black);
+            sprites[i].x = pc(docX);
+            sprites[i].y = pc(docY);
+            sprites[i].name = QStringLiteral("ch");
+            docY += 70;
+        }
+        docX += colStep;
+    }
+    const QString arrowFile = down ? QStringLiteral("adown.png") : QStringLiteral("aup.png");
+    const int ar = addSprite();
+    sprites[ar].setImage(ExAssets::exnPath(QStringLiteral("7.1.9/") + arrowFile), 100);
+    sprites[ar].x = pc(600);
+    sprites[ar].y = pc(350);
+}
+
 // ---------------- ввод ----------------
 
 void MPicturesEngine::patientPress(const QPoint &p) {
@@ -748,8 +1147,14 @@ void MPicturesEngine::patientPress(const QPoint &p) {
         m_dragging = false;
         return;
     }
-    if (s.name == QLatin1String(kDoneName) || selectableOnClick(s)) {
+    if (s.name == QLatin1String(kDoneName) || selectableOnClick(s)
+        || runtime == QLatin1String("7.1.3") || runtime == QLatin1String("7.1.4")
+        || runtime == QLatin1String("7.1.5") || runtime == QLatin1String("7.1.8")) {
         m_dragging = false;
+    }
+    if (runtime == QLatin1String("7.1.8") && (s.name == QLatin1String("bright") || s.name == QLatin1String("bleft"))) {
+        m_clockStepRight = (s.name == QLatin1String("bright"));
+        m_clockTimer.start();
     }
 }
 
@@ -762,6 +1167,211 @@ void MPicturesEngine::patientRelease(const QPoint &p) {
     const int mv = m_moving;
     const bool wasDragging = m_dragging;
     ExEngine::patientRelease(p);
+    m_clockTimer.stop();
+    if (runtime == QLatin1String("7.1.8") && mv >= 0 && mv < sprites.size() && !block) {
+        const QString &nm = sprites[mv].name;
+        if (nm == QLatin1String("bmin") && m_clockHand == QStringLiteral("hour")) {
+            m_clockHand = QStringLiteral("min");
+            sprites[mv].setImage(ExAssets::exnPath(QStringLiteral("7.1.8/mon.png")), 100);
+            const int hi = indexByName(QStringLiteral("bhour"));
+            if (hi >= 0) {
+                sprites[hi].setImage(ExAssets::exnPath(QStringLiteral("7.1.8/hoff.png")), 100);
+            }
+            emit changed();
+            return;
+        }
+        if (nm == QLatin1String("bhour") && m_clockHand == QStringLiteral("min")) {
+            m_clockHand = QStringLiteral("hour");
+            sprites[mv].setImage(ExAssets::exnPath(QStringLiteral("7.1.8/hon.png")), 100);
+            const int mi = indexByName(QStringLiteral("bmin"));
+            if (mi >= 0) {
+                sprites[mi].setImage(ExAssets::exnPath(QStringLiteral("7.1.8/moff.png")), 100);
+            }
+            emit changed();
+            return;
+        }
+        if (nm == QLatin1String("bright") || nm == QLatin1String("bleft")) {
+            stepClockHand(nm == QLatin1String("bright"));
+            return;
+        }
+        if (nm == QLatin1String(kDoneName) && !m_clockAnswer.isEmpty()) {
+            QString time = getClockTime();
+            time.replace(QLatin1Char(':'), QLatin1Char('_'));
+            QStringList tgt = m_clockAnswer.split(QLatin1Char('_'));
+            QStringList cur = time.split(QLatin1Char('_'));
+            if (tgt.size() >= 2 && cur.size() >= 2) {
+                double th = tgt[0].toDouble();
+                double ch = cur[0].toDouble();
+                if (th > 12) {
+                    th -= 12;
+                }
+                if (ch > 12) {
+                    ch -= 12;
+                }
+                const double raz1 = std::abs(th - ch);
+                const double raz2 = std::abs(tgt[1].toDouble() - std::abs(cur[1].toDouble()));
+                const bool ok = raz1 < 0.3 && raz2 < 0.3;
+                const int ci = indexByName(QStringLiteral("clock"));
+                if (ci >= 0) {
+                    sprites[ci].green = ok;
+                    sprites[ci].red = !ok;
+                }
+                finishDone(!ok);
+                emit resultRecorded(!ok);
+            }
+            return;
+        }
+    }
+    if (runtime == QLatin1String("7.1.5") && mv >= 0 && mv < sprites.size() && !block) {
+        const QString &nm = sprites[mv].name;
+        if (nm == QLatin1String("key_op")) {
+            const int maxLen = (p1 == QStringLiteral("x?y=z")) ? 1 : 4;
+            if (m_mathInput.size() < maxLen) {
+                m_mathInput = sprites[mv].name2;
+            }
+            rebuild(false);
+            return;
+        }
+        if (nm.startsWith(QStringLiteral("key_"))) {
+            const QString key = nm.mid(4);
+            if (key == QLatin1String("x")) {
+                m_mathInput.clear();
+            } else if (key == QLatin1String("enter")) {
+                return;
+            } else {
+                const int maxLen = (p1 == QStringLiteral("x?y=z")) ? 1 : 4;
+                if (m_mathInput.size() < maxLen) {
+                    m_mathInput += key;
+                }
+            }
+            rebuild(false);
+            return;
+        }
+        if (nm == QLatin1String(kDoneName) && !m_mathInput.isEmpty()) {
+            QString typed = m_mathInput;
+            if (p1 == QStringLiteral("x?y=z") && typed == QLatin1String("x")) {
+                typed = QStringLiteral("*");
+            }
+            if (p1 == QStringLiteral("x?y=z") && typed == QLatin1String("r")) {
+                typed = QStringLiteral(":");
+            }
+            const bool ok = (typed == m_mathAnswer);
+            finishDone(!ok);
+            emit resultRecorded(!ok);
+            return;
+        }
+    }
+    if (runtime == QLatin1String("7.1.3") && mv >= 0 && mv < sprites.size() && !block) {
+        ExSprite &s = sprites[mv];
+        if (s.name == QLatin1String("ok") || s.name == QLatin1String("nok")) {
+            return;
+        }
+        if (m_pairSel < 0) {
+            m_pairSel = mv;
+            s.border = true;
+            emit changed();
+            return;
+        }
+        if (m_pairSel == mv) {
+            return;
+        }
+        ExSprite &a = sprites[m_pairSel];
+        if (a.name.isEmpty() || s.name.isEmpty()) {
+            return;
+        }
+        if (a.name.at(0) != s.name.at(0)) {
+            a.red = true;
+            s.red = true;
+            a.border = false;
+            ExAssets::playIncorrect();
+            emit resultRecorded(true);
+            const int cleared = m_pairSel;
+            m_pairSel = -1;
+            QTimer::singleShot(600, this, [this, cleared, mv]() {
+                if (cleared >= 0 && cleared < sprites.size()) {
+                    sprites[cleared].red = false;
+                }
+                if (mv >= 0 && mv < sprites.size()) {
+                    sprites[mv].red = false;
+                }
+                emit changed();
+            });
+            emit changed();
+            return;
+        }
+        // Совпадение: заменить на «… копия.png»
+        const int level = qBound(1, currentEx, 3);
+        const QString dir = ExAssets::exnPath(QStringLiteral("7.1.3/%1/").arg(level));
+        a.setImage(dir + a.name + QStringLiteral(" копия.png"), 100);
+        s.setImage(dir + s.name + QStringLiteral(" копия.png"), 100);
+        a.border = false;
+        a.name = QStringLiteral("ok");
+        s.name = QStringLiteral("ok");
+        m_pairSel = -1;
+        ExAssets::playCorrect();
+        emit resultRecorded(false);
+        emit changed();
+        return;
+    }
+    if (runtime == QLatin1String("7.1.4") && mv >= 0 && mv < sprites.size() && !block) {
+        static const QSet<QString> traps = {QStringLiteral("IIIV"), QStringLiteral("IIII"), QStringLiteral("XVX"),
+                                           QStringLiteral("IIV"),  QStringLiteral("SX"),   QStringLiteral("RI")};
+        ExSprite &s = sprites[mv];
+        if (s.name == QLatin1String("ok")) {
+            return;
+        }
+        if (m_pairSel >= 0 && m_pairSel != mv && sprites[m_pairSel].name2 == s.name2) {
+            sprites[m_pairSel].border = false;
+            m_pairSel = -1;
+        }
+        if (m_pairSel >= 0 && m_pairSel != mv) {
+            ExSprite &a = sprites[m_pairSel];
+            if (a.name != s.name) {
+                a.red = true;
+                s.red = true;
+                a.border = false;
+                ExAssets::playIncorrect();
+                emit resultRecorded(true);
+                m_pairSel = -1;
+                QTimer::singleShot(600, this, [this]() {
+                    clearMarks();
+                    emit changed();
+                });
+                emit changed();
+                return;
+            }
+            const int level = qBound(1, currentEx, 3);
+            const QString sub = a.name2;
+            const QString folder = QStringLiteral("7.1.4/%1/").arg(sub);
+            a.setImage(ExAssets::exnPath(folder + a.name + QStringLiteral(" зеленый.png")), 70);
+            s.setImage(ExAssets::exnPath(folder + s.name + QStringLiteral(" зеленый.png")), 70);
+            a.name = QStringLiteral("ok");
+            s.name = QStringLiteral("ok");
+            a.border = false;
+            m_pairSel = -1;
+            ExAssets::playCorrect();
+            emit resultRecorded(false);
+            emit changed();
+            return;
+        }
+        if (m_pairSel < 0) {
+            if (traps.contains(s.name)) {
+                s.red = true;
+                ExAssets::playIncorrect();
+                emit resultRecorded(true);
+                QTimer::singleShot(600, this, [this]() {
+                    clearMarks();
+                    emit changed();
+                });
+                emit changed();
+                return;
+            }
+            m_pairSel = mv;
+            s.border = true;
+            emit changed();
+            return;
+        }
+    }
     if (mv < 0 || mv >= sprites.size() || block) {
         return;
     }

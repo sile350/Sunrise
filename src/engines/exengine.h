@@ -47,6 +47,10 @@ struct ExSprite {
     bool isText = false;
     int patientY = -1;         // если >= 0 — Y на экране пациента (врач по-прежнему использует y)
     QColor tint = QColor(0, 0, 0, 0); // заливка поверх картинки (selectColorable), alpha 0 — нет
+    qreal opacity = 1.0;       // 6.1.2: полупрозрачная «дорисовка» (setOpacity alpha=100/255)
+  qreal angle = 0;         // 7.1.8: угол стрелок (градусы)
+    int pivotX = -1;           // центр вращения (сцена); -1 — центр спрайта
+    int pivotY = -1;
     QPixmap pix;
     QPixmap doctorPix;         // если задана — врач видит её вместо pix (у пациента в оригинале своя картинка)
 

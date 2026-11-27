@@ -1,5 +1,7 @@
 #include "movewordsengine.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QFont>
 #include <QFontMetrics>
 #include <QMessageBox>
@@ -160,6 +162,15 @@ int MovewordsEngine::recordCount() const {
         lines.removeAll(QString());
         return lines.size();
     }
+    if (runtime == QLatin1String("6.1.2")) {
+        return 30; // currentEx = 1,3,5,...,59
+    }
+    if (runtime == QLatin1String("6.1.4") || runtime == QLatin1String("7.1.2")) {
+        return 30;
+    }
+    if (runtime == QLatin1String("7.1.1")) {
+        return 20;
+    }
     return wordList().size();
 }
 
@@ -168,7 +179,16 @@ void MovewordsEngine::rebuild(bool resetState) {
     block = false;
     m_mem = -1;
     m_mem2 = -1;
-    m_answer.clear();
+    const QString keepAnswer = (!resetState && runtime == QLatin1String("7.1.1")) ? answer711 : QString();
+    if (resetState || runtime != QLatin1String("7.1.1")) {
+        m_answer.clear();
+        if (resetState) {
+            answer711.clear();
+        }
+    } else {
+        m_answer = keepAnswer;
+    }
+    // m_answer также используется в 5.x — ниже при необходимости перезаписывается build*
     m_home.clear();
     doctorHint.clear();
     taskText.clear();
@@ -187,6 +207,9 @@ void MovewordsEngine::rebuild(bool resetState) {
     m_slotsY.clear();
     if (resetState) {
         explainOn = false;
+        memIndex1 = -1;
+        memIndex2 = -1;
+        podShown = false;
     }
     // Смещения хоста из uprSpace.initEx (Left/Top) + внутренний pictureBox movewords (3,21),
     // у 2.2.6/3.1.x/3.2.x pictureBox1.Top = 0.
@@ -195,7 +218,10 @@ void MovewordsEngine::rebuild(bool resetState) {
         {"1.2.2", 430, 100, 21}, {"2.1.1", 210, 90, 21}, {"2.1.2", 470, 100, 21}, {"2.1.3", 100, 110, 21},
         {"2.1.4", 300, 500, 21}, {"2.2.3", 215, -30, 21}, {"2.2.4", 250, 0, 21}, {"2.2.6", 0, -70, 0},
         {"3.1.1", 500, 100, 0},  {"3.1.2", 300, 150, 0},  {"3.2.3", 300, 100, 0}, {"3.2.4", 380, 200, 0},
-        {"5.1.5", 0, 0, 0}, {"5.2.1", 0, 0, 0}};
+        {"5.1.5", 0, 0, 0}, {"5.2.1", 0, 0, 0},
+        // 6.1.2/3: смещения экрана пациента (uprSpace), не Top обложки врача
+        {"6.1.2", 300, 100, 21}, {"6.1.3", 400, 50, 21}, {"6.1.4", 0, 0, 0},
+        {"7.1.1", 0, 0, 0}, {"7.1.2", 0, 0, 0}, {"7.2.1", 200, 0, 0}};
     m_hx = 3;
     m_hy = 21;
     if (runtime == QLatin1String("2.2.5")) {
@@ -231,6 +257,12 @@ void MovewordsEngine::rebuild(bool resetState) {
     else if (runtime == QLatin1String("5.1.5")) build515();
     else if (runtime == QLatin1String("5.2.1")) build521();
     else if (runtime == QLatin1String("5.2.2")) build522();
+    else if (runtime == QLatin1String("6.1.2")) build612();
+    else if (runtime == QLatin1String("6.1.3")) build613();
+    else if (runtime == QLatin1String("6.1.4")) build614();
+    else if (runtime == QLatin1String("7.1.1")) build711();
+    else if (runtime == QLatin1String("7.1.2")) build712();
+    else if (runtime == QLatin1String("7.2.1")) build721();
     applyHost();
     addAbsolute();
     snapshotHome();
@@ -1017,6 +1049,309 @@ void MovewordsEngine::build522() {
     addDoneButton(1580, 650);
 }
 
+// 6.1.2: недорисованный предмет + полупрозрачная дорисовка + подпись.
+// currentEx = 1,3,5,...,59; файлы в алфавитном порядке GetFiles (как в WinForms).
+// До showAll пациент видит только основу; после Верно/Неверно — всё.
+void MovewordsEngine::build612() {
+    // carray / cr из _612.cs: ключ = currentEx+1 (смещение дорисовки и базовые x/y).
+    static const QHash<int, QPoint> carray = {
+        {2, {-216, 2}}, {4, {4, 157}}, {6, {28, -25}}, {8, {-72, 71}}, {10, {36, -17}},
+        {12, {-236, -22}}, {14, {35, -56}}, {16, {-206, 5}}, {18, {25, 88}}, {20, {-76, 24}},
+        {22, {0, 122}}, {24, {-88, 7}}, {26, {-164, 0}}, {28, {-11, -115}}, {30, {-142, -18}},
+        {32, {-235, 15}}, {34, {-243, 0}}, {36, {-182, 0}}, {38, {-244, 0}}, {40, {-152, 6}},
+        {42, {133, -193}}, {44, {-235, 8}}, {46, {-100, 29}}, {48, {-240, 0}}, {50, {173, 55}},
+        {52, {-90, 0}}, {54, {-180, 8}}, {56, {-244, 120}}, {58, {205, -160}}, {60, {164, -87}}};
+    static const QHash<int, QPoint> cr = {
+        {2, {0, 50}}, {4, {0, 250}}, {6, {0, 100}}, {8, {0, 130}}, {10, {0, 100}},
+        {12, {0, 90}}, {14, {50, 70}}, {16, {0, 50}}, {18, {50, 150}}, {20, {0, 100}},
+        {22, {50, 140}}, {24, {0, 100}}, {26, {30, 70}}, {28, {0, 100}}, {30, {0, 100}},
+        {32, {0, 70}}, {34, {0, 100}}, {36, {0, 70}}, {38, {0, 100}}, {40, {30, 100}},
+        {42, {150, 30}}, {44, {50, 100}}, {46, {50, 100}}, {48, {0, 120}}, {50, {200, 100}},
+        {52, {140, 70}}, {54, {80, 70}}, {56, {80, 130}}, {58, {160, 100}}, {60, {100, 0}}};
+
+    QDir dir(ExAssets::exnPath(runtime));
+    QStringList pngs = dir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
+    // Как Directory.GetFiles: алфавитный список пар «N. имя 1/2.png»; currentEx=1,3,5,…
+    if (currentEx < 1 || currentEx > pngs.size()) {
+        return;
+    }
+    const QString stem = QFileInfo(pngs[currentEx - 1]).completeBaseName();
+    const QString path1 = dataPath(stem + QStringLiteral(".png"));
+    QString path2 = path1;
+    if (path2.endsWith(QStringLiteral("1.png"))) {
+        path2.chop(5);
+        path2 += QStringLiteral("2.png");
+    }
+    const int key = currentEx + 1;
+    const QPoint off = carray.value(key);
+    const QPoint base = cr.value(key);
+    const auto toScene = [](int v) { return v * 100 / 80; };
+
+    const int i0 = addImage(path1, toScene(250 + base.x()), toScene(35 + base.y()), QStringLiteral("base"), 80);
+    // В сцене (*100/80) смещение дорисовки = −coords (см. d6.1.2 / i6.1.2 showall).
+    const int i1 = addImage(path2, sprites[i0].x - off.x(), sprites[i0].y - off.y(), QStringLiteral("second"), 80);
+    sprites[i1].opacity = 100.0 / 255.0;
+    if (!showAll) {
+        sprites[i1].doctorOnly = true;
+    }
+
+    QString wrd = stem;
+    wrd.remove(QLatin1Char(' '));
+    wrd.remove(QLatin1Char('.'));
+    for (QChar d : QStringLiteral("0123456789")) {
+        wrd.remove(d);
+    }
+    const int iw = addText(wrd, 0, toScene(550), 30, Qt::black, QStringLiteral("word"), false, 100);
+    sprites[iw].x = toScene((900 - sprites[iw].w) / 2);
+    if (!showAll) {
+        sprites[iw].doctorOnly = true;
+    }
+}
+
+void MovewordsEngine::reveal612() {
+    showAll = true;
+    rebuild(false);
+}
+
+// 6.1.3: картинка + «Что это» / «Назначение»; при p1=="show" — варианты (1cword/1word, 2cword/2word).
+void MovewordsEngine::build613() {
+    const QStringList list = wordList();
+    if (currentEx < 1 || currentEx > list.size()) {
+        return;
+    }
+    const QStringList tmp = list[currentEx - 1].split(QLatin1Char(';'));
+    if (tmp.size() < 5) {
+        return;
+    }
+    const QStringList what = tmp[1].split(QLatin1Char(','));
+    const QStringList fun = tmp[2].split(QLatin1Char(','));
+    const QString ansWhat = tmp[3].trimmed();
+    const QString ansFun = tmp[4].trimmed();
+
+    // smaller=80 → сцена *100/80
+    const auto S = [](int v) { return v * 100 / 80; };
+    addImage(dataPath(QStringLiteral("%1.png").arg(currentEx)), S(200), S(150), QStringLiteral("pic"), 80);
+
+    auto addQuest = [&](const QString &text, int x, int y, const QString &name) {
+        addText(text, S(x), S(y), 22, Qt::black, name, false, 100);
+    };
+    addQuest(QStringLiteral("Что это:"), 100, 400, QStringLiteral("quest"));
+
+    const bool show = (p1 == QLatin1String("show"));
+    if (show && what.size() >= 3) {
+        int prev = sprites.size() - 1;
+        for (int k = 0; k < 3; ++k) {
+            const QString nm = (ansWhat == QString::number(k + 1)) ? QStringLiteral("1cword") : QStringLiteral("1word");
+            const int i = addText(what[k].trimmed(), sprites[prev].x + sprites[prev].w, S(400), 22, Qt::black, nm, false, 100);
+            prev = i;
+        }
+    }
+
+    const int qx = (currentEx == 42) ? 0 : 100;
+    addQuest(QStringLiteral("Назначение:"), qx, 450, QStringLiteral("quest"));
+    if (show && fun.size() >= 3) {
+        int prev = sprites.size() - 1;
+        for (int k = 0; k < 3; ++k) {
+            const QString nm = (ansFun == QString::number(k + 1)) ? QStringLiteral("2cword") : QStringLiteral("2word");
+            const int i = addText(fun[k].trimmed(), sprites[prev].x + sprites[prev].w, S(450), 22, Qt::black, nm, false, 100);
+            prev = i;
+        }
+        // Кнопка Done только у пациента при показанных вариантах (i6.1.3).
+        addDoneButton(1500 - 300 - 15, 650 + 50);
+        sprites.last().patientOnly = true;
+    }
+
+    // Восстановить подсветку выбора после rebuild(false)
+    auto restoreSel = [this](int idx) {
+        if (idx >= 0 && idx < sprites.size()) {
+            sprites[idx].tint = QColor(56, 117, 242, 150);
+        }
+    };
+    restoreSel(memIndex1);
+    restoreSel(memIndex2);
+}
+
+// 6.1.4: рисование по памяти — одна картинка; у пациента Visible = picVisible (showp Tag).
+void MovewordsEngine::build614() {
+    QDir dir(ExAssets::exnPath(runtime));
+    QStringList pngs = dir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
+    pngs.erase(std::remove_if(pngs.begin(), pngs.end(),
+                               [](const QString &n) {
+                                   return n == QLatin1String("hidep.png") || n == QLatin1String("showp.png");
+                               }),
+               pngs.end());
+    if (currentEx < 1 || currentEx > pngs.size()) {
+        return;
+    }
+    const int id = addImage(dataPath(pngs[currentEx - 1]), 0, 150, QStringLiteral("pic"));
+    if (!sprites[id].pix.isNull()) {
+        sprites[id].w = sprites[id].pix.width();
+        sprites[id].h = sprites[id].pix.height();
+    }
+    sprites[id].x = (1920 - sprites[id].w) / 2;
+    // doctorOnly → скрыто у пациента; врач всегда видит.
+    sprites[id].doctorOnly = !picVisible;
+}
+
+QString MovewordsEngine::strip711Label(QString s) {
+    s = QFileInfo(s).completeBaseName();
+    s.replace(QStringLiteral("контур"), QString());
+    s.remove(QLatin1Char('.'));
+    for (QChar d : QStringLiteral("0123456789")) {
+        s.remove(d);
+    }
+    s.remove(QLatin1Char(' '));
+    if (s == QLatin1String("божьякоровка")) {
+        return QStringLiteral("божья коровка");
+    }
+    if (s == QLatin1String("воздушныйшар")) {
+        return QStringLiteral("воздушный шар");
+    }
+    if (s == QLatin1String("морскойконек")) {
+        return QStringLiteral("морской конек");
+    }
+    if (s == QLatin1String("подъемныйкран")) {
+        return QStringLiteral("подъемный кран");
+    }
+    return s;
+}
+
+// 7.1.1: две контурные картинки + подписи; p1=Покажите|Подпишите; m_answer=1;pName|2;pName.
+void MovewordsEngine::build711() {
+    QDir dir(ExAssets::exnPath(runtime));
+    QStringList pngs = dir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
+    const int cu = (qBound(1, currentEx, 20) - 1) * 4;
+    if (cu + 3 >= pngs.size()) {
+        return;
+    }
+    QStringList contours;
+    for (int k = 0; k < 4; ++k) {
+        if (pngs[cu + k].contains(QStringLiteral("контур"))) {
+            contours.append(dir.absoluteFilePath(pngs[cu + k]));
+        }
+    }
+    if (contours.size() < 2) {
+        return;
+    }
+    {
+        const QString base = QFileInfo(pngs[cu]).completeBaseName();
+        order711 = base.section(QLatin1Char(' '), 0, 0);
+        order711.remove(QLatin1Char('.'));
+    }
+    const QString label1 = strip711Label(contours[0]);
+    const QString label2 = strip711Label(contours[1]);
+    // Ключ спрайта без пробелов (как после Replace в оригинале)
+    auto keyOf = [](QString s) {
+        s.remove(QLatin1Char(' '));
+        return s;
+    };
+    const QString k1 = keyOf(label1);
+    const QString k2 = keyOf(label2);
+    const auto S = [](int v) { return v * 100 / 80; };
+    const bool signMode = (p1 == QStringLiteral("Подпишите"));
+
+    // Подписи у врача сверху
+    const int dt1 = addText(label1, S(60), S(50), 20, Qt::black, k1 + QStringLiteral("_doc"), false, 100);
+    const int dt2 = addText(label2, S(490), S(50), 20, Qt::black, k2 + QStringLiteral("_doc"), false, 100);
+    sprites[dt1].doctorOnly = true;
+    sprites[dt2].doctorOnly = true;
+
+    if (signMode) {
+        const int pt1 = addText(label1, 0, 700, 20, Qt::black, k1, false, 100);
+        const int pt2 = addText(label2, 0, 750, 20, Qt::black, k2, false, 100);
+        sprites[pt1].x = (1920 - sprites[pt1].w) / 2;
+        sprites[pt2].x = (1920 - sprites[pt2].w) / 2;
+        sprites[pt1].patientOnly = true;
+        sprites[pt2].patientOnly = true;
+    }
+
+    auto imageFile = [&](const QString &contourPath, const QString &key) {
+        if (!podShown) {
+            return QFileInfo(contourPath).fileName();
+        }
+        // setPodByName: «{order}. {key}.png» — у ассетов с пробелом в подписи файла может не быть
+        const QString candidate = order711 + QStringLiteral(". ") + key + QStringLiteral(".png");
+        if (QFileInfo::exists(dataPath(candidate))) {
+            return candidate;
+        }
+        // «божья коровка» и т.п. — файл без пробела уже в key
+        return candidate;
+    };
+
+    // Картинки: doctor x*100/80 + 500 (i7.1.1)
+    const int pA = addImage(dataPath(imageFile(contours[0], k1)), S(10) + 500, S(150), QStringLiteral("p") + k1, 60);
+    const int pB = addImage(dataPath(imageFile(contours[1], k2)), S(450) + 500, S(150), QStringLiteral("p") + k2, 60);
+
+    // Синхронизация answer711 ↔ m_answer
+    if (answer711.isEmpty()) {
+        answer711 = (signMode ? QStringLiteral("2;p") : QStringLiteral("1;p")) + k1;
+    } else if (signMode && answer711.startsWith(QLatin1Char('1'))) {
+        answer711 = QStringLiteral("2;") + answer711.section(QLatin1Char(';'), 1);
+    } else if (!signMode && answer711.startsWith(QLatin1Char('2'))) {
+        answer711 = QStringLiteral("1;") + answer711.section(QLatin1Char(';'), 1);
+    }
+    m_answer = answer711;
+    {
+        const QString target = m_answer.section(QLatin1Char(';'), 1);
+        for (int i : {pA, pB}) {
+            if (sprites[i].name == target) {
+                sprites[i].border = true;
+                sprites[i].dborder = true;
+            }
+        }
+        if (signMode && m_answer.startsWith(QLatin1Char('2'))) {
+            const QString wn = target.mid(1);
+            const int wi = indexByName(wn);
+            if (wi >= 0) {
+                sprites[wi].border = true;
+            }
+        }
+    }
+
+    addDoneButton(1550 + 35, 600 + 85 + 65);
+    sprites.last().patientOnly = true;
+}
+
+void MovewordsEngine::setPod711(bool filled) {
+    podShown = filled;
+    rebuild(false);
+}
+
+// 7.1.2: одна стилизованная картинка (currentEx 1..30 → 1.png..30.png).
+void MovewordsEngine::build712() {
+    const int n = qBound(1, currentEx, 30);
+    const int id = addImage(dataPath(QStringLiteral("%1.png").arg(n)), 0, 150, QStringLiteral("pic"));
+    if (!sprites[id].pix.isNull()) {
+        sprites[id].w = sprites[id].pix.width();
+        sprites[id].h = sprites[id].pix.height();
+    }
+    sprites[id].x = (1920 - sprites[id].w) / 2;
+}
+
+// 7.2.1: две рамки + две фразы (self/other); пациент перетаскивает в рамки.
+void MovewordsEngine::build721() {
+    const QStringList list = wordList();
+    if (currentEx < 1 || currentEx > list.size()) {
+        return;
+    }
+    const QStringList tmp = list[currentEx - 1].split(QLatin1Char(';'));
+    if (tmp.size() < 3) {
+        return;
+    }
+    const auto S = [](int v) { return v * 100 / 65; };
+    addImage(dataPath(QStringLiteral("1.png")), S(2) + 200, S(120), QStringLiteral("border1"), 65);
+    addImage(dataPath(QStringLiteral("2.png")), S(490) + 200, S(120), QStringLiteral("border2"), 65);
+    const QString n0 = (tmp[2].trimmed() == QLatin1String("1")) ? QStringLiteral("self") : QStringLiteral("other");
+    const QString n1 = (tmp[2].trimmed() == QLatin1String("2")) ? QStringLiteral("self") : QStringLiteral("other");
+    const int w0 = addText(tmp[0].trimmed(), S(340) + 180, S(400), 28, Qt::black, n0, true, 65);
+    const int w1 = addText(tmp[1].trimmed(), S(340) + 180, S(500), 28, Qt::black, n1, true, 65);
+    Q_UNUSED(w0);
+    Q_UNUSED(w1);
+    snapshotHome();
+    addDoneButton(1580, 750);
+    sprites.last().patientOnly = true;
+}
+
 // ---------------- ввод пациента ----------------
 
 void MovewordsEngine::toggleExclusive(int idx, const QStringList &names) {
@@ -1224,6 +1559,43 @@ void MovewordsEngine::pressDone() {
         sprites[m_mem].green = sprites[m_mem2].green = !wrong;
         sprites[m_mem].red = sprites[m_mem2].red = wrong;
         finishDone(wrong);
+    } else if (runtime == QLatin1String("6.1.3")) {
+        if (memIndex1 < 0 || memIndex2 < 0 || memIndex1 >= sprites.size() || memIndex2 >= sprites.size()) {
+            return;
+        }
+        bool wrong = false;
+        auto mark = [this](int idx) {
+            const QString &nm = sprites[idx].name;
+            const bool ok = nm.size() >= 2 && nm.at(1) == QLatin1Char('c');
+            sprites[idx].tint = QColor(0, 0, 0, 0);
+            sprites[idx].green = ok;
+            sprites[idx].red = !ok;
+            return !ok;
+        };
+        wrong = mark(memIndex1) || mark(memIndex2);
+        finishDone(wrong);
+    } else if (runtime == QLatin1String("7.1.1")) {
+        if (memIndex1 < 0 || memIndex1 >= sprites.size() || m_answer.isEmpty()) {
+            return;
+        }
+        bool ok = false;
+        if (m_answer.startsWith(QLatin1Char('1'))) {
+            ok = (QStringLiteral("1;") + sprites[memIndex1].name) == m_answer;
+        } else if (m_answer.startsWith(QLatin1Char('2'))) {
+            ok = (QStringLiteral("2;p") + sprites[memIndex1].name) == m_answer;
+        }
+        sprites[memIndex1].border = false;
+        sprites[memIndex1].green = ok;
+        sprites[memIndex1].red = !ok;
+        finishDone(!ok);
+    } else if (runtime == QLatin1String("7.2.1")) {
+        if (memIndex1 < 0 || memIndex2 < 0 || memIndex1 >= sprites.size() || memIndex2 >= sprites.size()) {
+            return;
+        }
+        const bool ok = sprites[memIndex1].name == QLatin1String("self");
+        sprites[memIndex1].green = sprites[memIndex2].green = ok;
+        sprites[memIndex1].red = sprites[memIndex2].red = !ok;
+        finishDone(!ok);
     }
 }
 
@@ -1277,6 +1649,61 @@ bool MovewordsEngine::releaseClick(int mv) {
         toggleExclusive(mv, {QStringLiteral("ot")});
         emit changed();
         return true;
+    }
+    // 6.1.3: клик по варианту «Что это» (1*) / «Назначение» (2*) — синяя подсветка.
+    if (runtime == QLatin1String("6.1.3") && !s.name.isEmpty() && s.name != QLatin1String("done")
+        && s.name != QLatin1String("pic") && s.name != QLatin1String("quest")) {
+        const QChar kind = s.name.at(0);
+        if (kind == QLatin1Char('1') || kind == QLatin1Char('2')) {
+            for (ExSprite &o : sprites) {
+                if (!o.name.isEmpty() && o.name.at(0) == kind) {
+                    o.tint = QColor(0, 0, 0, 0);
+                }
+            }
+            s.tint = QColor(56, 117, 242, 150);
+            if (kind == QLatin1Char('1')) {
+                memIndex1 = mv;
+            } else {
+                memIndex2 = mv;
+            }
+            emit changed();
+            return true;
+        }
+    }
+    // 7.1.1: Покажите — выбор картинки p*; Подпишите — выбор подписи (не p).
+    if (runtime == QLatin1String("7.1.1") && s.name != QLatin1String("done") && !m_answer.isEmpty()) {
+        const bool showMode = m_answer.startsWith(QLatin1Char('1'));
+        const bool isPic = s.name.startsWith(QLatin1Char('p'));
+        if (showMode && isPic) {
+            const bool was = s.border;
+            for (ExSprite &o : sprites) {
+                o.border = false;
+            }
+            if (!was) {
+                s.border = true;
+                memIndex1 = mv;
+            } else {
+                memIndex1 = -1;
+            }
+            emit changed();
+            return true;
+        }
+        if (!showMode && !isPic && !s.name.endsWith(QLatin1String("_doc"))) {
+            const bool was = s.border;
+            for (ExSprite &o : sprites) {
+                if (!o.name.startsWith(QLatin1Char('p'))) {
+                    o.border = false;
+                }
+            }
+            if (!was) {
+                s.border = true;
+                memIndex1 = mv;
+            } else {
+                memIndex1 = -1;
+            }
+            emit changed();
+            return true;
+        }
     }
     return false;
 }
@@ -1602,6 +2029,43 @@ void MovewordsEngine::patientRelease(const QPoint &p) {
                 park(mv, q2);
             }
         }
+    } else if (runtime == QLatin1String("7.2.1") && s.movable) {
+        auto hitBorder = [&](const QString &name) {
+            const int bi = indexByName(name);
+            return bi >= 0 && sprites[bi].hit(p.x(), p.y(), true);
+        };
+        auto snap = [&](int word, const QString &border) {
+            const int bi = indexByName(border);
+            if (bi < 0 || word < 0) {
+                return;
+            }
+            sprites[word].x = sprites[bi].x + 30;
+            sprites[word].y = sprites[bi].y + 150;
+        };
+        if (hitBorder(QStringLiteral("border1"))) {
+            if (memIndex1 >= 0 && memIndex1 != mv) {
+                snap(memIndex1, QStringLiteral("border2"));
+                memIndex2 = memIndex1;
+            }
+            memIndex1 = mv;
+            snap(mv, QStringLiteral("border1"));
+        } else if (hitBorder(QStringLiteral("border2"))) {
+            if (memIndex2 >= 0 && memIndex2 != mv) {
+                snap(memIndex2, QStringLiteral("border1"));
+                memIndex1 = memIndex2;
+            }
+            memIndex2 = mv;
+            snap(mv, QStringLiteral("border2"));
+        } else if (mv < m_home.size()) {
+            s.x = m_home[mv].x();
+            s.y = m_home[mv].y();
+            if (memIndex1 == mv) {
+                memIndex1 = -1;
+            }
+            if (memIndex2 == mv) {
+                memIndex2 = -1;
+            }
+        }
     }
     emit changed();
 }
@@ -1611,6 +2075,32 @@ void MovewordsEngine::patientRelease(const QPoint &p) {
 void MovewordsEngine::doctorClick(const QPoint &p) {
     const int i = topAt(p, false);
     if (i < 0) {
+        return;
+    }
+    if (runtime == QLatin1String("7.1.1") && sprites[i].name.startsWith(QLatin1Char('p'))) {
+        const bool signMode = (p1 == QStringLiteral("Подпишите"));
+        const bool was = sprites[i].border;
+        for (ExSprite &o : sprites) {
+            o.border = false;
+            o.dborder = false;
+        }
+        if (!was) {
+            sprites[i].border = true;
+            sprites[i].dborder = true;
+            answer711 = (signMode ? QStringLiteral("2;") : QStringLiteral("1;")) + sprites[i].name;
+            m_answer = answer711;
+            if (signMode) {
+                const QString wn = sprites[i].name.mid(1);
+                const int wi = indexByName(wn);
+                if (wi >= 0) {
+                    sprites[wi].border = true;
+                }
+            }
+        } else {
+            answer711.clear();
+            m_answer.clear();
+        }
+        emit changed();
         return;
     }
     if (runtime == QLatin1String("2.1.1") && sprites[i].movable && sprites[i].word.size() > 2) {

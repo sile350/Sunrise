@@ -81,6 +81,38 @@ const Row kRows[] = {
     {"5.2.4", "3.2.3", "3.2.3", "3.2.3", ExCoverKind::C323, ExEngineKind::Movewords, 1, "Синонимы/антонимы"},
     // 5.2.5 → 4.3.6 (каскад L720)
     {"5.2.5", "4.3.6", "4.3.6", "4.3.6", ExCoverKind::C436, ExEngineKind::Cross, 1, "Кроссворды"},
+    // --- 6. Акустико-мнестическая афазия ---
+    {"6.1.1", "1.1.2", "1.1.3", "1.1.3", ExCoverKind::C112, ExEngineKind::Mpictures, 1, "Покажи / подпиши предметные картинки"},
+    {"6.1.2", "6.1.2", "6.1.2", "6.1.2", ExCoverKind::C612, ExEngineKind::Movewords, 1, "Определение недорисованных предметов"},
+    {"6.1.3", "6.1.3", "6.1.3", "6.1.3", ExCoverKind::C613, ExEngineKind::Movewords, 1, "Объяснить функциональное назначение предметов"},
+    {"6.1.4", "6.1.4", "6.1.4", "6.1.4", ExCoverKind::C614, ExEngineKind::Movewords, 1, "Рисование предмета по памяти"},
+    {"6.1.5", "5.1.4", "5.1.4", "5.1.4", ExCoverKind::C514, ExEngineKind::ManBody, 1, "Разбор схемы тела на картинке с переносом на себя"},
+    {"6.2.1", "1.1.1", "1.1.1", "1.1.1", ExCoverKind::C1, ExEngineKind::None, 1, "Выполнение речевых инструкций"},
+    {"6.2.2", "1.1.4", "1.1.4", "1.1.4", ExCoverKind::C114, ExEngineKind::Mpictures, 1, "Проведение беседы (ситуативные вопросы)"},
+    {"6.3.1", "5.2.2", "5.2.2", "5.2.2", ExCoverKind::C522, ExEngineKind::Movewords, 1, "Выбирать слова с оппозиционными фонемами"},
+    {"6.3.2", "3.1.2", "3.1.2", "3.1.2", ExCoverKind::C312, ExEngineKind::Movewords, 1, "Составление слов из отдельных букв с возможностью опоры на первый слог"},
+    {"6.3.3", "3.1.2", "3.1.2", "3.2.2", ExCoverKind::C312, ExEngineKind::Movewords, 2, "Составление слов из слогов"},
+    {"6.3.4", "1.1.1", "1.1.1", "1.1.1", ExCoverKind::C1, ExEngineKind::None, 1, "Выполнение речевых инструкций"},
+    {"6.3.5", "1.2.3", "1.2.3", "1.2.3", ExCoverKind::C123, ExEngineKind::Mpictures, 1, "ФИО, адрес, телефон (свои и вымышленных героев)"},
+    {"6.3.6", "2.2.1", "2.2.1", "2.2.1", ExCoverKind::C221, ExEngineKind::Mpictures, 1, "Составь рассказ по серии сюжетных картинок"},
+    {"6.3.7", "2.2.2", "2.2.2", "2.2.2", ExCoverKind::C222, ExEngineKind::Stories, 1, "Пересказ рассказа и ответы на вопросы"},
+    {"6.3.8", "2.2.5", "2.2.5", "2.2.5", ExCoverKind::C225, ExEngineKind::Movewords, 1, "Решение логических и математических задач"},
+    // --- 7. Семантическая афазия ---
+    {"7.1.1", "7.1.1", "7.1.1", "7.1.1", ExCoverKind::C711, ExEngineKind::Movewords, 1, "Дифференцировать предметные картинки, разделенные по парам на основе их зрительного сходства"},
+    {"7.1.2", "7.1.2", "7.1.2", "7.1.2", ExCoverKind::C712, ExEngineKind::Movewords, 1, "Определение стилизованных изображений"},
+    {"7.1.3", "7.1.3", "7.1.3", "7.1.3", ExCoverKind::C713, ExEngineKind::Mpictures, 1, "Дифференцирование цифр, написанных разными шрифтами"},
+    {"7.1.4", "7.1.4", "7.1.4", "7.1.4", ExCoverKind::C714, ExEngineKind::Mpictures, 1, "Дифференцирование римских цифр"},
+    {"7.1.5", "7.1.5", "7.1.5", "7.1.5", ExCoverKind::C715, ExEngineKind::Mpictures, 1, "Решение математических примеров"},
+    {"7.1.6", "5.1.4", "5.1.4", "5.1.4", ExCoverKind::C514, ExEngineKind::ManBody, 1, "Разбор схемы тела на картинке с переносом на себя"},
+    {"7.1.7", "7.1.7", "7.1.7", "7.1.7", ExCoverKind::C717, ExEngineKind::Mpictures, 1, "Дифференцирование наложенных изображений"},
+    {"7.1.8", "7.1.8", "7.1.8", "7.1.8", ExCoverKind::C718, ExEngineKind::Mpictures, 1, "Установить время на часах"},
+    {"7.1.9", "7.1.9", "7.1.9", "7.1.9", ExCoverKind::C719, ExEngineKind::Mpictures, 1, "Чтение текста, написанного в вертикальном направлении"},
+    {"7.2.1", "7.2.1", "7.2.1", "7.2.1", ExCoverKind::C721, ExEngineKind::Movewords, 1, "Анализ возвратных конструкций"},
+    {"7.2.2", "3.2.3", "3.2.3", "3.2.3", ExCoverKind::C323, ExEngineKind::Movewords, 1, "Синонимы/антонимы"},
+    {"7.2.3", "2.2.3", "2.2.3", "2.2.3", ExCoverKind::C223, ExEngineKind::Movewords, 1, "Понимание (дифференцирование) логико-грамматических оборотов"},
+    {"7.2.4", "2.1.4", "2.1.4", "2.1.4", ExCoverKind::C214, ExEngineKind::Movewords, 1, "Установление причинно-следственной связи"},
+    {"7.2.5", "2.2.5", "2.2.5", "2.2.5", ExCoverKind::C225, ExEngineKind::Movewords, 1, "Решение логических и математических задач"},
+    {"7.2.6", "2.2.4", "2.2.4", "2.2.4", ExCoverKind::C224, ExEngineKind::Movewords, 1, "Объяснение значения пословиц или устойчивых речевых выражений"},
 };
 
 // pagemanager.cs: ename, если он отличается от id пункта меню (срабатывает последнее совпадение).
@@ -130,14 +162,53 @@ QString pagemanagerEname(const QString &menuId) {
     if (menuId == QLatin1String("5.1.2")) {
         return QStringLiteral("1.1.2");
     }
-    if (menuId == QLatin1String("5.1.3")) {
+    if (menuId == QLatin1String("5.1.3") || menuId == QLatin1String("6.1.1")) {
         return QStringLiteral("1.1.3");
     }
-    if (menuId == QLatin1String("4.3.7")) {
+    if (menuId == QLatin1String("4.3.7") || menuId == QLatin1String("6.3.7")) {
         return QStringLiteral("2.2.2");
     }
     if (menuId == QLatin1String("4.3.8")) {
         return QStringLiteral("2.2.7");
+    }
+    if (menuId == QLatin1String("6.1.5") || menuId == QLatin1String("7.1.6")) {
+        return QStringLiteral("5.1.4");
+    }
+    if (menuId == QLatin1String("6.2.1") || menuId == QLatin1String("6.3.4")) {
+        return QStringLiteral("1.1.1");
+    }
+    if (menuId == QLatin1String("6.2.2")) {
+        return QStringLiteral("1.1.4");
+    }
+    if (menuId == QLatin1String("6.3.1")) {
+        return QStringLiteral("5.2.2");
+    }
+    if (menuId == QLatin1String("6.3.2")) {
+        return QStringLiteral("3.1.2");
+    }
+    if (menuId == QLatin1String("6.3.3")) {
+        return QStringLiteral("3.2.2");
+    }
+    if (menuId == QLatin1String("6.3.5")) {
+        return QStringLiteral("1.2.3");
+    }
+    if (menuId == QLatin1String("6.3.6")) {
+        return QStringLiteral("2.2.1");
+    }
+    if (menuId == QLatin1String("6.3.8") || menuId == QLatin1String("7.2.5")) {
+        return QStringLiteral("2.2.6");
+    }
+    if (menuId == QLatin1String("7.2.2")) {
+        return QStringLiteral("3.2.5");
+    }
+    if (menuId == QLatin1String("7.2.3")) {
+        return QStringLiteral("2.2.4");
+    }
+    if (menuId == QLatin1String("7.2.4")) {
+        return QStringLiteral("2.1.4");
+    }
+    if (menuId == QLatin1String("7.2.6")) {
+        return QStringLiteral("2.2.5");
     }
     return menuId;
 }

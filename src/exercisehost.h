@@ -145,6 +145,7 @@ private:
     bool m_begun = false; // «Начать» нажималась хотя бы раз (1.2.2: счётчики остаются после «Стоп»)
     bool m_ready = false;
     QString m_modeTag = QStringLiteral("1"); // 1.1.2: 1 показать / 2 подписать; 1.2.2: 1 / 2 варианты
+    QString m_vertTextDir = QStringLiteral("down"); // 7.1.9
     bool m_metroOn = false;
     bool m_hintShown = false;
     bool m_examplesOn = false;

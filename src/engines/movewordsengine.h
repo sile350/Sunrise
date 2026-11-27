@@ -26,8 +26,17 @@ public:
     QString doctorHint;      // подсказка врачу (ответ и т.п.)
 
     bool explainOn = false;  // 2.2.5: показ объяснения / подсвеченных картинок пациенту (bob в _225.cs)
+    bool showAll = false;    // 6.1.2: после Верно/Неверно показать дорисовку и слово пациенту
+    bool picVisible = true;  // 6.1.4: картинка на экране пациента (showp Tag=="show")
+    int memIndex1 = -1;      // 6.1.3 / 7.1.1 / 7.2.1
+    int memIndex2 = -1;      // 6.1.3 / 7.2.1
+    QString order711;        // номер пары «1»..«20» для showp
+    bool podShown = false;   // 7.1.1: заливка вместо контура
+    QString answer711;       // «1;p…» / «2;p…» — целевой ответ врача
 
     void rebuild(bool resetState = true);
+    void reveal612();
+    void setPod711(bool filled); // showp: контур ↔ заливка
     int recordCount() const;
     void setExplain(bool on);
 
@@ -59,6 +68,13 @@ private:
     void build515();
     void build521();
     void build522();
+    void build612();
+    void build613();
+    void build614();
+    void build711();
+    void build712();
+    void build721();
+    static QString strip711Label(QString s);
     // помощники
     int addText(const QString &text, int x, int y, int fontSize = 26, const QColor &c = Qt::black,
                 const QString &name = QString(), bool movable = false, int scale = 100, int extraPadX = 0);

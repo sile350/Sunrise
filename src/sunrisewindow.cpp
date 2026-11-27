@@ -4527,6 +4527,8 @@ void SunriseWindow::showProtocolsScreen(bool on) {
         } else {
             m_protocolsView->showEntries(QString(), entries, false);
         }
+        // Как bottomPad 240 на страницах упражнений: последний протокол не прячется за панелью задач.
+        m_protocolsView->setBottomScrollPad(240);
         m_protocolsView->verticalScrollBar()->setValue(0);
     }
     m_protocolsTitle->setVisible(on);

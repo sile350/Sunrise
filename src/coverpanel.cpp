@@ -529,6 +529,100 @@ void CoverPanel::buildFor(ExCoverKind kind) {
         }
         break;
     }
+    case ExCoverKind::C612:
+        // _612: недорисованные предметы — begin/next/counters + Верно/Неверно
+        begin(22, 3);
+        next(772, 3);
+        addCounters(318, 56, 534, 56, false);
+        rightWrong(315, 105, 534, 105);
+        dcorrect->hide();
+        dincorrect->hide();
+        break;
+    case ExCoverKind::C613:
+        // _613: назначение предметов — + showp/bagain
+        begin(11, 3);
+        next(762, 3);
+        showp = makeButton(QStringLiteral("showp.png"), 762, 62);
+        again(762, 118);
+        addCounters(303, 64, 519, 64, false);
+        rightWrong(288, 128, 531, 128);
+        dcorrect->hide();
+        dincorrect->hide();
+        break;
+    case ExCoverKind::C614:
+        // _614: рисование по памяти — begin/next/showp (hidep/showp из 6.1.4)
+        begin(3, 3);
+        next(762, 3);
+        showp = new ImageButton(this);
+        showp->setGeometry(342, 84, 100, 24);
+        showp->setImagePath(ExAssets::exnPath(QStringLiteral("6.1.4/hidep.png")));
+        showp->setCursor(Qt::PointingHandCursor);
+        showp->hide();
+        break;
+    case ExCoverKind::C711:
+        // _711: combo Покажите/Подпишите, showp, again, counters; right/unright в Designer без обработчиков
+        begin(57, 15);
+        next(808, 14);
+        showp = makeButton(QStringLiteral("showp.png"), 528, 15);
+        again(808, 72);
+        combo1 = makeCombo({QStringLiteral("Покажите"), QStringLiteral("Подпишите")}, 250, 15, 160, 24, 10);
+        addCounters(373, 90, 616, 90, false);
+        break;
+    case ExCoverKind::C712:
+        begin(13, 12);
+        next(765, 12);
+        break;
+    case ExCoverKind::C713:
+        begin(13, 12);
+        next(765, 12);
+        again(765, 65);
+        addCounters(300, 65, 516, 65, false);
+        break;
+    case ExCoverKind::C714:
+        begin(13, 12);
+        next(765, 12);
+        addCounters(300, 65, 516, 65, false);
+        rightWrong(300, 110, 540, 110);
+        if (dcorrect) {
+            dcorrect->hide();
+        }
+        if (dincorrect) {
+            dincorrect->hide();
+        }
+        break;
+    case ExCoverKind::C715:
+        begin(13, 12);
+        next(765, 12);
+        again(765, 65);
+        combo1 = makeCombo({QStringLiteral("x+y=?"), QStringLiteral("x-y=?"), QStringLiteral("x:y=?"),
+                            QStringLiteral("x+y+z=?"), QStringLiteral("x+y-z=?"), QStringLiteral("x?y=z")},
+                           200, 50, 160, 24, 10);
+        combo2 = makeCombo({QStringLiteral("Однозначные"), QStringLiteral("Двузначные")}, 380, 50, 140, 24, 10);
+        addCounters(300, 90, 516, 90, false);
+        break;
+    case ExCoverKind::C717:
+        begin(13, 12);
+        next(765, 12);
+        showp = makeButton(QStringLiteral("showp.png"), 765, 65);
+        combo1 = makeCombo({QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3")}, 200, 50, 60, 24, 10);
+        addCounters(300, 65, 516, 65, false);
+        break;
+    case ExCoverKind::C718:
+        begin(13, 12);
+        next(765, 12);
+        addCounters(300, 65, 516, 65, false);
+        break;
+    case ExCoverKind::C719:
+        begin(13, 12);
+        next(765, 12);
+        label1 = makeLabel(QStringLiteral("Направление текста"), 362, 97, false, 12);
+        modePic = makeExnButton(ExAssets::exnPath(QStringLiteral("7.1.9/tdown.png")), 430, 13, 100, 24);
+        break;
+    case ExCoverKind::C721:
+        begin(13, 12);
+        next(765, 12);
+        addCounters(300, 65, 516, 65, false);
+        break;
     case ExCoverKind::None:
         break;
     }

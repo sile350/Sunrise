@@ -115,6 +115,9 @@ ExerciseHost::ExerciseHost(const ExerciseRuntime &runtime, const ExerciseContext
     if (m_rt.coverKind == ExCoverKind::C515) {
         m_ex = 22;
     }
+    if (m_rt.coverKind == ExCoverKind::C719) {
+        m_vertTextDir = QStringLiteral("down");
+    }
     buildLeftColumn();
     buildEngines();
     layoutCover();
@@ -476,7 +479,13 @@ void ExerciseHost::layoutCover() {
     case ExCoverKind::C514: top = 175; break; // зеркало = область упражнения; кнопки центрируются поверх
     case ExCoverKind::C515:
     case ExCoverKind::C521:
-    case ExCoverKind::C522: top = 150; break;
+    case ExCoverKind::C522:
+    case ExCoverKind::C612:
+    case ExCoverKind::C613: top = 150; break;
+    case ExCoverKind::C614: top = 220; break;
+    case ExCoverKind::C711: top = 250; break;
+    case ExCoverKind::C712: top = 100; break;
+    case ExCoverKind::C721: top = 150; break;
     case ExCoverKind::C523: top = 200; break;
     default: top = 150; break;
     }
@@ -526,6 +535,16 @@ void ExerciseHost::wireCover() {
         connect(c->updateR, &ImageButton::clicked, this, [this]() { applyParams(true); });
     }
     // 5.1.4: modePic/showp = button1/button2 по руководству (не showp-тоггл).
+    if (m_rt.coverKind == ExCoverKind::C719 && c->modePic) {
+        connect(c->modePic, &ImageButton::clicked, this, [this]() {
+            m_vertTextDir = m_vertTextDir == QLatin1String("down") ? QStringLiteral("up") : QStringLiteral("down");
+            const QString img =
+                m_vertTextDir == QLatin1String("down") ? QStringLiteral("7.1.9/tdown.png")
+                                                       : QStringLiteral("7.1.9/tup.png");
+            m_cover->modePic->setImagePath(ExAssets::exnPath(img));
+            applyParams(true);
+        });
+    }
     if (m_rt.coverKind != ExCoverKind::C514) {
         for (ImageButton *b : {c->showp, c->explainBtn, c->showStory}) {
             bind(b, &ExerciseHost::onShowp);
@@ -896,6 +915,47 @@ void ExerciseHost::updateVisibility() {
         }
         break;
     }
+    case ExCoverKind::C612:
+        // _612: Верно/Неверно после «Начать»; после оценки скрываются до next.
+        vis(c->dcorrect, run && m_mw && !m_mw->showAll);
+        vis(c->dincorrect, run && m_mw && !m_mw->showAll);
+        break;
+    case ExCoverKind::C613: {
+        // showp → hide + bagain; варианты на экране (p1=="show")
+        const bool hints = m_mw && m_mw->p1 == QLatin1String("show");
+        vis(c->showp, run && !hints);
+        vis(c->bagain, run && hints);
+        if (c->bagain && c->showp) {
+            c->bagain->move(c->bagain->x(), c->showp->y());
+        }
+        vis(c->dcorrect, run && !hints);
+        vis(c->dincorrect, run && !hints);
+        break;
+    }
+    case ExCoverKind::C614:
+        vis(c->showp, run);
+        break;
+    case ExCoverKind::C711:
+        vis(c->showp, true);
+        vis(c->bagain, run);
+        vis(c->combo1, !run);
+        break;
+    case ExCoverKind::C721:
+        break;
+    case ExCoverKind::C713:
+    case ExCoverKind::C715:
+        vis(c->bagain, run);
+        break;
+    case ExCoverKind::C717:
+        vis(c->showp, run);
+        vis(c->combo1, !run);
+        break;
+    case ExCoverKind::C719:
+        vis(c->modePic, !run);
+        if (c->label1) {
+            c->label1->setVisible(!run);
+        }
+        break;
     default:
         break;
     }
@@ -1016,6 +1076,29 @@ void ExerciseHost::applyParams(bool fresh) {
     case ExCoverKind::C523:
         rebuild523();
         break;
+    case ExCoverKind::C713:
+    case ExCoverKind::C714:
+    case ExCoverKind::C715:
+    case ExCoverKind::C717:
+    case ExCoverKind::C718:
+    case ExCoverKind::C719:
+        if (m_mp) {
+            m_mp->runtime = m_rt.runtimeId;
+            m_mp->folder = m_rt.runtimeId;
+            m_mp->currentEx = m_ex;
+            m_mp->p1 = c->combo1 ? c->combo1->currentText() : QString();
+            m_mp->p2 = c->combo2 ? c->combo2->currentText() : QString();
+            if (m_rt.coverKind == ExCoverKind::C717) {
+                m_mp->p3 = m_hintShown ? QStringLiteral(" Подсказка") : QString();
+            }
+            if (m_rt.coverKind == ExCoverKind::C719) {
+                m_mp->p1 = m_vertTextDir;
+            }
+            m_active = m_mp;
+            m_mp->rebuild(fresh);
+            attachEngineToWindows();
+        }
+        break;
     default:
         if (m_mw) {
             m_mw->runtime = m_rt.runtimeId;
@@ -1055,6 +1138,20 @@ void ExerciseHost::applyParams(bool fresh) {
                 break;
             case ExCoverKind::C522:
                 m_mw->p1 = c->combo1 ? c->combo1->currentText() : QStringLiteral("1");
+                break;
+            case ExCoverKind::C612:
+                // p1 не используется; showAll задаёт host
+                break;
+            case ExCoverKind::C613:
+                // p1 = "show" | "" — варианты ответов (showp.Tag)
+                break;
+            case ExCoverKind::C614:
+                break;
+            case ExCoverKind::C711:
+                m_mw->p1 = c->combo1 ? c->combo1->currentText() : QStringLiteral("Покажите");
+                break;
+            case ExCoverKind::C712:
+            case ExCoverKind::C721:
                 break;
             default:
                 break;
@@ -1498,6 +1595,10 @@ void ExerciseHost::onBegin() {
 
 void ExerciseHost::onStop() {
     const bool wasRunning = m_running;
+    // Кроссворд: при Стоп, если что-то открывали — незакрытые слова = неверно (как при «Следующее»).
+    if (wasRunning && m_rt.coverKind == ExCoverKind::C436 && m_cross) {
+        m_cross->settleBeforeNext();
+    }
     ExAssets::playMetronome(false, 0);
     if (m_metroOn && m_cover->metroBtn) {
         m_metroOn = false;
@@ -1700,7 +1801,7 @@ void ExerciseHost::onNext() {
         ++m_ex;
         break;
     case ExCoverKind::C436:
-        // Руководство: если что-то открывали — незакрытые слова считаются неверно.
+        // Если что-то открывали — незакрытые слова = неверно (то же при Стоп).
         if (m_cross) {
             m_cross->settleBeforeNext();
         }
@@ -1730,6 +1831,91 @@ void ExerciseHost::onNext() {
     case ExCoverKind::C523:
         ++m_ex; // без верхней границы, как в _523.nextz_Click
         break;
+    case ExCoverKind::C612:
+        // _612.nextz: currentEx += 2; if >59 → 1; showall=false; right/unright снова
+        if (m_mw) {
+            m_mw->showAll = false;
+        }
+        m_ex += 2;
+        if (m_ex > 59) {
+            m_ex = 1;
+        }
+        break;
+    case ExCoverKind::C613:
+        if (m_mw) {
+            m_mw->p1.clear();
+            m_mw->memIndex1 = -1;
+            m_mw->memIndex2 = -1;
+            m_mw->block = false;
+        }
+        if (c->showp) {
+            c->showp->setImagePath(ExAssets::sysImage(QStringLiteral("showp.png")));
+        }
+        ++m_ex;
+        if (m_ex == 46) {
+            m_ex = 1;
+        }
+        break;
+    case ExCoverKind::C614:
+        ++m_ex;
+        if (m_ex == 31) {
+            m_ex = 1;
+        }
+        break;
+    case ExCoverKind::C711:
+        if (m_mw) {
+            m_mw->podShown = false;
+            m_mw->answer711.clear();
+            m_mw->memIndex1 = -1;
+            m_mw->block = false;
+        }
+        if (c->showp) {
+            c->showp->setImagePath(ExAssets::sysImage(QStringLiteral("showp.png")));
+        }
+        ++m_ex;
+        if (m_ex == 21) {
+            m_ex = 1;
+        }
+        break;
+    case ExCoverKind::C712:
+        // _712: файлы 1..30.png (в оригинале currentEx 0..29 → +1)
+        ++m_ex;
+        if (m_ex == 31) {
+            m_ex = 1;
+        }
+        break;
+    case ExCoverKind::C721:
+        if (m_mw) {
+            m_mw->memIndex1 = -1;
+            m_mw->memIndex2 = -1;
+            m_mw->block = false;
+        }
+        ++m_ex;
+        if (m_ex == 31) {
+            m_ex = 1;
+        }
+        break;
+    case ExCoverKind::C713:
+    case ExCoverKind::C714:
+    case ExCoverKind::C718:
+    case ExCoverKind::C719:
+        ++m_ex;
+        if (m_ex == 31 && m_rt.coverKind != ExCoverKind::C713 && m_rt.coverKind != ExCoverKind::C714) {
+            m_ex = 1;
+        }
+        if ((m_rt.coverKind == ExCoverKind::C713 || m_rt.coverKind == ExCoverKind::C714) && m_ex == 4) {
+            m_ex = 1;
+        }
+        break;
+    case ExCoverKind::C717:
+        ++m_ex;
+        if (m_ex == 10) {
+            m_ex = 1;
+        }
+        break;
+    case ExCoverKind::C715:
+        // _715.next: новый пример с теми же combo, currentEx не крутится
+        break;
     default:
         ++m_ex;
         break;
@@ -1744,11 +1930,20 @@ void ExerciseHost::onAgain() {
         // _112.bagain_Click: dSay и ответы сбрасываются, картинки остаются
         m_mp->dSay.clear();
         m_mp->rebuild(false);
+    } else if ((m_rt.coverKind == ExCoverKind::C713 || m_rt.coverKind == ExCoverKind::C714
+                || m_rt.coverKind == ExCoverKind::C715) && m_mp) {
+        applyParams(true);
     } else {
         if (m_rt.coverKind == ExCoverKind::C225) {
             // _225.bagain_Click: bob возвращается в exp.png, объяснение у пациента скрыто
             m_explainOn = false;
             m_cover->explainBtn->setImagePath(ExAssets::sysImage(QStringLiteral("exp.png")));
+        }
+        if (m_rt.coverKind == ExCoverKind::C613 && m_mw) {
+            // _613.bagain: тот же showp.Tag, сброс выбора
+            m_mw->memIndex1 = -1;
+            m_mw->memIndex2 = -1;
+            m_mw->block = false;
         }
         applyParams(false);
     }
@@ -1811,6 +2006,42 @@ void ExerciseHost::onShowp() {
         }
         break;
     }
+    case ExCoverKind::C613:
+        // _613.showp: Tag "" → "show" (варианты + bagain); повторно — обратно к showp.png
+        if (m_mw) {
+            if (m_mw->p1 != QLatin1String("show")) {
+                m_mw->p1 = QStringLiteral("show");
+                c->showp->setImagePath(ExAssets::sysImage(QStringLiteral("hidep.png")));
+            } else {
+                m_mw->p1.clear();
+                c->showp->setImagePath(ExAssets::sysImage(QStringLiteral("showp.png")));
+            }
+            applyParams(false);
+            updateVisibility();
+        }
+        break;
+    case ExCoverKind::C614:
+        // _614.showp: Tag "show"/"" ↔ hidep/showp; picVisible у пациента
+        if (m_mw) {
+            m_mw->picVisible = !m_mw->picVisible;
+            c->showp->setImagePath(ExAssets::exnPath(
+                m_mw->picVisible ? QStringLiteral("6.1.4/hidep.png") : QStringLiteral("6.1.4/showp.png")));
+            applyParams(false);
+        }
+        break;
+    case ExCoverKind::C711:
+        if (m_mw) {
+            m_mw->setPod711(!m_mw->podShown);
+            c->showp->setImagePath(ExAssets::sysImage(m_mw->podShown ? QStringLiteral("hidep.png") : QStringLiteral("showp.png")));
+        }
+        break;
+    case ExCoverKind::C717:
+        m_hintShown = !m_hintShown;
+        if (c->showp) {
+            c->showp->setImagePath(ExAssets::sysImage(m_hintShown ? QStringLiteral("hidep.png") : QStringLiteral("showp.png")));
+        }
+        applyParams(false);
+        break;
     default:
         break;
     }
@@ -1829,6 +2060,13 @@ void ExerciseHost::onResult(bool wrong) {
 
 void ExerciseHost::onDoctorMark(bool wrong) {
     onResult(wrong);
+    // _612.right/unright: showall=true → пациенту дорисовка и слово; кнопки оценки скрыть
+    if (m_rt.coverKind == ExCoverKind::C612 && m_mw) {
+        m_mw->showAll = true;
+        m_mw->rebuild(false);
+        updateVisibility();
+        attachEngineToWindows();
+    }
 }
 
 // ---------------- протокол ----------------
