@@ -1512,6 +1512,18 @@ void ExerciseHost::setRunning(bool running) {
         case ExCoverKind::C521:
         case ExCoverKind::C522:
         case ExCoverKind::C523:
+        case ExCoverKind::C612:
+        case ExCoverKind::C613:
+        case ExCoverKind::C614:
+        case ExCoverKind::C711:
+        case ExCoverKind::C712:
+        case ExCoverKind::C713:
+        case ExCoverKind::C714:
+        case ExCoverKind::C715:
+        case ExCoverKind::C717:
+        case ExCoverKind::C718:
+        case ExCoverKind::C719:
+        case ExCoverKind::C721:
             resetProtocolToTemplate();
             break;
         case ExCoverKind::C312: // 24.6: слоги (data2); буквы (data1) — только счётчики
@@ -1571,6 +1583,12 @@ void ExerciseHost::onBegin() {
         || m_rt.coverKind == ExCoverKind::C514 || m_rt.coverKind == ExCoverKind::C515
         || m_rt.coverKind == ExCoverKind::C521 || m_rt.coverKind == ExCoverKind::C522
         || m_rt.coverKind == ExCoverKind::C523
+        || m_rt.coverKind == ExCoverKind::C612 || m_rt.coverKind == ExCoverKind::C613
+        || m_rt.coverKind == ExCoverKind::C614 || m_rt.coverKind == ExCoverKind::C711
+        || m_rt.coverKind == ExCoverKind::C712 || m_rt.coverKind == ExCoverKind::C713
+        || m_rt.coverKind == ExCoverKind::C714 || m_rt.coverKind == ExCoverKind::C715
+        || m_rt.coverKind == ExCoverKind::C717 || m_rt.coverKind == ExCoverKind::C718
+        || m_rt.coverKind == ExCoverKind::C719 || m_rt.coverKind == ExCoverKind::C721
         || (m_rt.coverKind == ExCoverKind::C226 && c->combo1 && c->combo1->currentText() == QLatin1String("2"))) {
         m_ecounter = 0;
         m_ecorrect = 0;
@@ -1636,6 +1654,8 @@ void ExerciseHost::onBegin() {
             m_mw->podShown = false;
             m_mw->answer711.clear();
             m_mw->touched711 = false;
+            m_mw->memIndex1 = -1;
+            m_mw->block = false;
             if (c->showp) {
                 c->showp->setImagePath(ExAssets::sysImage(QStringLiteral("showp.png")));
             }
@@ -2394,20 +2414,17 @@ bool ExerciseHost::buildProtocolRow(FormedRow *out) const {
     } else if (u == QLatin1String("6.1.2") || u == QLatin1String("6.1.3") || u == QLatin1String("7.1.3")
                || u == QLatin1String("7.1.4") || u == QLatin1String("7.1.5") || u == QLatin1String("7.1.8")
                || u == QLatin1String("7.2.1")) {
+        // как в оригинале: балл по %, строки дописываются до следующего «Начать»
         score = bands(bandsMinus);
-        out->forceNew = true;
     } else if (u == QLatin1String("7.1.1")) {
         score = bands(bandsMinus);
         if (checked && radio > 0) {
             score = QString::number(radio);
         }
-        out->forceNew = true;
     } else if (u == QLatin1String("6.1.4")) {
         score = blsAbove(0);
-        out->forceNew = true;
     } else if (u == QLatin1String("7.1.2") || u == QLatin1String("7.1.9")) {
         score = blsAbove(-5);
-        out->forceNew = true;
     } else if (u == QLatin1String("7.1.7")) {
         int v = bands(bandsMinus).toInt();
         if (combo1 == QLatin1String("2")) {

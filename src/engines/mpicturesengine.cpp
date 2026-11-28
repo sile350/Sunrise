@@ -2,7 +2,6 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QPainter>
 #include <QRandomGenerator>
 #include <QSet>
 #include <QTimer>
@@ -974,22 +973,8 @@ void MPicturesEngine::layout715() {
     const QString titleText = signMode ? QStringLiteral("Введите отсутствующий математический знак")
                                        : QStringLiteral("Введите правильный ответ");
 
-    // Рамка ответа: крупнее, только левая и правая границы (без верха/низа)
-    auto makeEnterFrame = [](int w, int h) {
-        QPixmap pm(w, h);
-        pm.fill(Qt::transparent);
-        QPainter gp(&pm);
-        gp.setRenderHint(QPainter::Antialiasing, false);
-        const QPen pen(Qt::black, 4);
-        gp.setPen(pen);
-        gp.drawLine(1, 0, 1, h - 1);
-        gp.drawLine(w - 2, 0, w - 2, h - 1);
-        gp.end();
-        return pm;
-    };
-    const int enterW = signMode ? 120 : 200;
-    const int enterH = 90;
-    const QPixmap enterPm = makeEnterFrame(enterW, enterH);
+    // Рамка ответа: крупнее, полный прямоугольник со всеми границами
+    const int enterScale = 75; // было 45 — крупнее, границы сверху/снизу/слева/справа из enter.png
 
     const int title = addSprite();
     sprites[title].setText(titleText, 28, Qt::black);
@@ -1017,9 +1002,7 @@ void MPicturesEngine::layout715() {
     sprites[docCap].name = QStringLiteral("docCap");
 
     const int docBox = addSprite();
-    sprites[docBox].pix = enterPm;
-    sprites[docBox].w = enterW;
-    sprites[docBox].h = enterH;
+    sprites[docBox].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/enter.png")), enterScale);
     sprites[docBox].y = 400;
     sprites[docBox].doctorOnly = true;
     sprites[docBox].name = QStringLiteral("docEnter");
@@ -1031,22 +1014,27 @@ void MPicturesEngine::layout715() {
     const int patY = 280;
     int px = 0;
     QVector<int> patParts;
+    int enterH = 90;
     for (QChar ch : m_mathTemplate) {
         const int i = addSprite();
         if (ch == QLatin1Char('q')) {
-            sprites[i].pix = enterPm;
-            sprites[i].w = enterW;
-            sprites[i].h = enterH;
+            sprites[i].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/enter.png")), enterScale);
             sprites[i].name = QStringLiteral("enter");
             sprites[i].y = patY;
+            enterH = sprites[i].h;
         } else {
             sprites[i].setText(QString(ch), 40, Qt::black);
             sprites[i].name = QStringLiteral("patTok");
-            sprites[i].y = patY + (enterH - sprites[i].h) / 2;
+            sprites[i].y = patY;
         }
         sprites[i].patientOnly = true;
         patParts.append(i);
         px += sprites[i].w;
+    }
+    for (int i : patParts) {
+        if (sprites[i].name != QLatin1String("enter")) {
+            sprites[i].y = patY + (enterH - sprites[i].h) / 2;
+        }
     }
     const int clean = addSprite();
     sprites[clean].setText(QStringLiteral("Очистить поле"), 22, Qt::black);

@@ -1299,21 +1299,29 @@ void MovewordsEngine::build711() {
     sprites[pt1].x = (1920 - sprites[pt1].w) / 2;
     sprites[pt2].x = (1920 - sprites[pt2].w) / 2;
 
-    // Восстановить выделение врача (синяя рамка на обоих экранах)
+    // Выделение врача — пунктир только у специалиста; пациента — синяя рамка (border)
     if (!answer711.isEmpty()) {
         for (int i : {pA, pB}) {
             if (sprites[i].name == answer711) {
-                sprites[i].border = true;
+                sprites[i].dborder = true;
             }
         }
+    }
+    // Восстановить выбор пациента после rebuild (индексы картинок стабильны: pA, pB)
+    if (memIndex1 == pA || memIndex1 == pB) {
+        sprites[memIndex1].border = true;
+    }
+    // Подписи в фазе «Подпишите» можно перетаскивать
+    if (signMode) {
+        sprites[pt1].movable = true;
+        sprites[pt2].movable = true;
     }
 
     snapshotHome();
 
-    if (signMode) {
-        addDoneButton(1550 + 35, 600 + 85 + 65);
-        sprites.last().patientOnly = true;
-    }
+    // Готово — в обеих фазах (Покажите и Подпишите)
+    addDoneButton(1550 + 35, 600 + 85 + 65);
+    sprites.last().patientOnly = true;
 }
 
 void MovewordsEngine::setPod711(bool filled) {
@@ -1723,10 +1731,19 @@ void MovewordsEngine::pressDone() {
         wrong = mark(memIndex1) || mark(memIndex2);
         finishDone(wrong);
     } else if (runtime == QLatin1String("7.1.1")) {
-        // Подпишите: обе подписи должны стоять под своими картинками.
-        if (phase711 != 1) {
+        if (phase711 == 0) {
+            // Покажите: пациент выбирает ту же картинку, что отметил врач
+            if (answer711.isEmpty() || memIndex1 < 0 || memIndex1 >= sprites.size()) {
+                return;
+            }
+            const bool ok = sprites[memIndex1].name == answer711;
+            sprites[memIndex1].border = false;
+            sprites[memIndex1].green = ok;
+            sprites[memIndex1].red = !ok;
+            finishDone(!ok);
             return;
         }
+        // Подпишите: обе подписи должны стоять под своими картинками.
         fillPods711();
         QVector<int> pics;
         QVector<int> labels;
@@ -1757,6 +1774,7 @@ void MovewordsEngine::pressDone() {
         }
         for (int pic : pics) {
             sprites[pic].border = false;
+            sprites[pic].dborder = false;
             sprites[pic].green = ok;
             sprites[pic].red = !ok;
         }
@@ -1852,7 +1870,25 @@ bool MovewordsEngine::releaseClick(int mv) {
             return true;
         }
     }
-    // 7.1.1 Подпишите: прикосновение к подписи — переместить под выделенную картинку / вернуть.
+    // 7.1.1: клик по картинке — выделение пациента (синяя рамка)
+    if (runtime == QLatin1String("7.1.1") && s.name.startsWith(QLatin1Char('p')) && !s.isText) {
+        const bool was = s.border;
+        for (ExSprite &o : sprites) {
+            if (o.name.startsWith(QLatin1Char('p')) && !o.isText) {
+                o.border = false;
+            }
+        }
+        if (!was) {
+            s.border = true;
+            memIndex1 = mv;
+        } else {
+            memIndex1 = -1;
+        }
+        touched711 = true;
+        emit changed();
+        return true;
+    }
+    // 7.1.1 Подпишите: клик по подписи — поставить под выделенную картинку / вернуть.
     if (runtime == QLatin1String("7.1.1") && phase711 == 1 && s.name != QLatin1String("done") && s.isText
         && !s.doctorOnly && !s.name.endsWith(QLatin1String("_doc"))) {
         placeLabel711(mv);
@@ -2229,20 +2265,20 @@ void MovewordsEngine::patientRelease(const QPoint &p) {
 
 void MovewordsEngine::doctorClick(const QPoint &p, Qt::MouseButton button) {
     if (runtime == QLatin1String("7.1.1")) {
-        if (button != Qt::RightButton || block) {
+        // ЛКМ/ПКМ по картинке — эталон для пациента (пунктир только у врача)
+        if ((button != Qt::LeftButton && button != Qt::RightButton) || block) {
             return;
         }
         const int i = topAt(p, false);
         if (i < 0 || !sprites[i].name.startsWith(QLatin1Char('p')) || sprites[i].isText) {
             return;
         }
-        const bool was = sprites[i].border;
+        const bool was = sprites[i].dborder;
         for (ExSprite &o : sprites) {
-            o.border = false;
             o.dborder = false;
         }
         if (!was) {
-            sprites[i].border = true;
+            sprites[i].dborder = true;
             answer711 = sprites[i].name;
         } else {
             answer711.clear();
