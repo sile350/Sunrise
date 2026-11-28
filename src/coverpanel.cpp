@@ -2,6 +2,7 @@
 
 #include "engines/exengine.h"
 #include "imagebutton.h"
+#include "uistyles.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -566,12 +567,11 @@ void CoverPanel::buildFor(ExCoverKind kind) {
         showp->hide();
         break;
     case ExCoverKind::C711:
-        // _711: combo Покажите/Подпишите, showp, again, counters; right/unright в Designer без обработчиков
+        // 7.1.1: без combo — сначала Покажите, «Начать заново» → Подпишите; showp, again, counters
         begin(57, 15);
         next(808, 14);
-        showp = makeButton(QStringLiteral("showp.png"), 528, 15);
+        showp = makeButton(QStringLiteral("showp.png"), 250, 15);
         again(808, 72);
-        combo1 = makeCombo({QStringLiteral("Покажите"), QStringLiteral("Подпишите")}, 250, 15, 160, 24, 10);
         addCounters(373, 90, 616, 90, false);
         break;
     case ExCoverKind::C712:
@@ -597,33 +597,72 @@ void CoverPanel::buildFor(ExCoverKind kind) {
         }
         break;
     case ExCoverKind::C715:
+        // _715: combo на уровне beginu (y≈16), правее; подписи «Действие»/«Числа»
         begin(13, 12);
         next(765, 12);
         again(765, 65);
+        label4 = makeLabel(QStringLiteral("Действие"), 368, 0, true, 10);
+        label1 = makeLabel(QStringLiteral("Числа"), 535, 0, true, 10);
         combo1 = makeCombo({QStringLiteral("x+y=?"), QStringLiteral("x-y=?"), QStringLiteral("x:y=?"),
                             QStringLiteral("x+y+z=?"), QStringLiteral("x+y-z=?"), QStringLiteral("x?y=z")},
-                           200, 50, 160, 24, 10);
-        combo2 = makeCombo({QStringLiteral("Однозначные"), QStringLiteral("Двузначные")}, 380, 50, 140, 24, 10);
-        addCounters(300, 90, 516, 90, false);
+                           350, 16, 160, 24, 10);
+        combo2 = makeCombo({QStringLiteral("Однозначные"), QStringLiteral("Двузначные")}, 520, 16, 140, 24, 10);
+        addCounters(356, 85, 542, 85, false);
         break;
-    case ExCoverKind::C717:
+    case ExCoverKind::C717: {
+        // _717: уровень у beginu; счётчики ниже; список «Найденные предметы»
         begin(13, 12);
-        next(765, 12);
-        showp = makeButton(QStringLiteral("showp.png"), 765, 65);
-        combo1 = makeCombo({QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3")}, 200, 50, 60, 24, 10);
-        addCounters(300, 65, 516, 65, false);
+        next(754, 13);
+        showp = makeButton(QStringLiteral("showp.png"), 754, 63);
+        label2 = makeLabel(QStringLiteral("Уровень сложности"), 250, 0, true, 8.25);
+        combo1 = makeCombo({QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3")}, 270, 16, 60, 24, 10);
+        label1 = makeLabel(QStringLiteral("Найденные предметы"), 454, 0, true, 8.25);
+        setStyleSheet(styleSheet() + checkBoxIndicatorCss());
+        for (int i = 0; i < 5; ++i) {
+            auto *cb = new QCheckBox(QStringLiteral("…"), this);
+            cb->setFont(msFont(10));
+            cb->move(457, 20 + i * 23);
+            cb->adjustSize();
+            cb->setEnabled(false);
+            cb->hide();
+            foundChecks[i] = cb;
+        }
+        {
+            auto *cb = new QCheckBox(QStringLiteral("Ничего"), this);
+            cb->setFont(msFont(10));
+            cb->move(558, 20);
+            cb->adjustSize();
+            cb->setEnabled(false);
+            foundChecks[5] = cb;
+        }
+        addCounters(361, 149, 547, 149, false);
         break;
+    }
     case ExCoverKind::C718:
         begin(13, 12);
         next(765, 12);
         addCounters(300, 65, 516, 65, false);
         break;
-    case ExCoverKind::C719:
+    case ExCoverKind::C719: {
         begin(13, 12);
         next(765, 12);
-        label1 = makeLabel(QStringLiteral("Направление текста"), 362, 97, false, 12);
-        modePic = makeExnButton(ExAssets::exnPath(QStringLiteral("7.1.9/tdown.png")), 430, 13, 100, 24);
+        // Кнопка направления крупнее (натуральный размер), подпись слева на уровне «Начать»
+        const QString dirImg = ExAssets::exnPath(QStringLiteral("7.1.9/tdown.png"));
+        modePic = new ImageButton(this);
+        modePic->setImagePath(dirImg);
+        {
+            const QPixmap pm(dirImg);
+            const int bw = pm.isNull() ? 70 : pm.width();
+            const int bh = pm.isNull() ? 70 : pm.height();
+            modePic->setGeometry(520, 8, bw, bh);
+        }
+        modePic->setCursor(Qt::PointingHandCursor);
+        label1 = makeLabel(QStringLiteral("Направление текста"), 320, 28, false, 12);
+        label1->adjustSize();
+        label1->move(modePic->x() - label1->width() - 12,
+                     modePic->y() + (modePic->height() - label1->height()) / 2);
         break;
+    }
     case ExCoverKind::C721:
         begin(13, 12);
         next(765, 12);

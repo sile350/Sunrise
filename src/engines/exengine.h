@@ -37,7 +37,8 @@ struct ExSprite {
     QColor color = Qt::black;
     bool movable = false;
     bool visible = true;
-    bool border = false;       // выбор пациента — синяя рамка (видна на обоих экранах)
+    bool border = false;       // выбор пациента — рамка (видна на обоих экранах)
+    QColor borderColor = QColor(0, 102, 255); // цвет рамки выбора (по умолчанию синий; 7.1.3 — зелёный)
     bool dborder = false;      // подсказка врача — видна только врачу
     QColor dborderColor = QColor(255, 140, 0); // цвет пунктирной рамки врача (по умолчанию оранжевый)
     bool green = false;

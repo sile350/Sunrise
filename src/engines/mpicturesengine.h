@@ -29,6 +29,8 @@ public:
     void setHintVisible(bool on); // rcolors для "Цвета радуги"
     bool hintVisible() const { return m_hintVisible; }
     bool seriesFinished() const { return m_seriesDone; }
+    void settle715();      // незавершённый ввод → выполнено неверно
+    void reset715Problem(); // settle + новый пример
 
     void patientPress(const QPoint &p) override;
     void patientRelease(const QPoint &p) override;
@@ -45,6 +47,10 @@ private:
     void build713();
     void build714();
     void build715();
+    void generate715();
+    void layout715();
+    void refresh715Input();
+    void finish715(bool wrong);
     void build717();
     void build718();
     void build719();
@@ -93,9 +99,10 @@ private:
     QString m_hint;
     bool m_hintVisible = false;
     int m_pairSel = -1; // 7.1.3 / 7.1.4: первая выбранная картинка
-    QString m_mathAnswer; // 7.1.5: правильный ответ
-    QString m_mathInput;  // 7.1.5: ввод пациента
-    QString m_mathExpr;   // 7.1.5: текст примера (для rebuild)
+    QString m_mathAnswer;   // 7.1.5: правильный ответ
+    QString m_mathInput;    // 7.1.5: ввод пациента
+    QString m_mathTemplate; // 7.1.5: шаблон с «q» на месте ответа (5+2=q / 5q3=8)
+    bool m_mathRevealed = false; // после Готово — скрыть клавиатуру/очистить
     QString m_clockAnswer;
     QString m_clockHand = QStringLiteral("min");
     QTimer m_clockTimer;

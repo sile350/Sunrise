@@ -98,7 +98,8 @@ void MPicturesEngine::rebuild(bool newPicks) {
         if (newPicks) {
             m_mathInput.clear();
             m_mathAnswer.clear();
-            m_mathExpr.clear();
+            m_mathTemplate.clear();
+            m_mathRevealed = false;
             m_hint.clear();
         }
         build715();
@@ -787,31 +788,44 @@ void MPicturesEngine::build713() {
         order[i] = i;
     }
     order = shuffled(order);
+    const QColor selGreen(0, 180, 0);
     int count = 0;
+    QVector<int> rowIdx;
+    rowIdx.reserve(4);
     for (int row = 0; row < 4; ++row) {
-        int docX = 100;
+        rowIdx.clear();
         const int docY = 100 + row * 130;
+        const int y = pc(docY) + kBoxY;
+        int rowW = 0;
         for (int col = 0; col < 4; ++col) {
             Q_UNUSED(col);
             const QString stem = stems[order[count++]];
             const int i = addSprite();
-            // Пациент: smaller=100; врач строил при 70 — шаг по ширине 70%, координаты *100/70
             sprites[i].setImage(dir.absoluteFilePath(stem + QStringLiteral(".png")), 100);
-            const int docW = sprites[i].w * 70 / 100;
-            sprites[i].x = pc(docX) + kBoxX;
-            sprites[i].y = pc(docY) + kBoxY;
+            sprites[i].y = y;
             sprites[i].name = stem;
-            docX += docW;
+            sprites[i].borderColor = selGreen;
+            rowIdx.append(i);
+            rowW += sprites[i].w;
+        }
+        int x = (1920 - rowW) / 2;
+        for (int i : rowIdx) {
+            sprites[i].x = x;
+            x += sprites[i].w;
         }
     }
 }
 
-// 7.1.4: две сетки 3×4 (o / os); совпадение имён → «зелёный» PNG.
+// 7.1.4: две сетки 3×4 без зазора; врач — o/os (с арабской подписью), пациент — / и s/ (без неё).
 void MPicturesEngine::build714() {
     const int level = qBound(1, currentEx, 3);
-    auto loadGrid = [&](const QString &sub, int docY0, int countTarget) {
-        QDir dir(ExAssets::exnPath(QStringLiteral("7.1.4/%1").arg(sub)));
-        QStringList files = dir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
+    const int picScale = 100;
+    const QColor selGreen(0, 180, 0);
+    int yCursor = 60;
+    auto loadGrid = [&](const QString &docSub, const QString &patSub, int countTarget) {
+        QDir docDir(ExAssets::exnPath(QStringLiteral("7.1.4/%1").arg(docSub)));
+        QDir patDir(ExAssets::exnPath(QStringLiteral("7.1.4/%1").arg(patSub)));
+        QStringList files = docDir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
         QStringList stems;
         for (const QString &f : files) {
             if (!f.contains(QStringLiteral("копия")) && !f.contains(QStringLiteral("зеленый"))) {
@@ -828,137 +842,349 @@ void MPicturesEngine::build714() {
         order = shuffled(order);
         const int n = qMin(countTarget, order.size());
         int idx = 0;
+        QVector<int> rowIdx;
+        rowIdx.reserve(4);
         for (int row = 0; row < 3 && idx < n; ++row) {
-            int docX = 100;
-            const int docY = docY0 + row * 83;
+            rowIdx.clear();
+            int rowW = 0;
+            int rowH = 0;
             for (int col = 0; col < 4 && idx < n; ++col) {
+                Q_UNUSED(col);
                 const QString stem = stems[order[idx++]];
                 const int i = addSprite();
-                sprites[i].setImage(dir.absoluteFilePath(stem + QStringLiteral(".png")), 70);
-                sprites[i].x = pc(docX) + kBoxX;
-                sprites[i].y = pc(docY) + kBoxY;
+                const QString patFile = patDir.absoluteFilePath(stem + QStringLiteral(".png"));
+                const QString docFile = docDir.absoluteFilePath(stem + QStringLiteral(".png"));
+                // Пациент: без арабской цифры в углу; врач — вариант o/os с подписью.
+                sprites[i].setImage(QFileInfo::exists(patFile) ? patFile : docFile, picScale);
+                QPixmap docPm = ExAssets::pixmap(docFile);
+                if (!docPm.isNull()) {
+                    if (picScale != 100) {
+                        docPm = docPm.scaled(docPm.width() * picScale / 100, docPm.height() * picScale / 100,
+                                             Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                    }
+                    sprites[i].doctorPix = docPm;
+                }
+                sprites[i].y = yCursor;
                 sprites[i].name = stem;
-                sprites[i].name2 = sub; // o vs os
-                docX = int((sprites[i].x - kBoxX) * 70 / 100) + sprites[i].w;
+                sprites[i].name2 = patSub; // «1» / «1s» — папка для «зелёный.png»
+                sprites[i].borderColor = selGreen;
+                rowIdx.append(i);
+                rowW += sprites[i].w;
+                rowH = qMax(rowH, sprites[i].h);
             }
+            int x = (1920 - rowW) / 2;
+            for (int i : rowIdx) {
+                sprites[i].x = x;
+                x += sprites[i].w;
+            }
+            yCursor += rowH; // без отступа между блоками и рядами
         }
     };
-    loadGrid(QString::number(level) + QStringLiteral("o"), 20, 12);
-  // 3 ряда × 83 + зазор 20+30 как d7.1.4
-    loadGrid(QString::number(level) + QStringLiteral("os"), 20 + 3 * 83 + 50, 12);
+    loadGrid(QString::number(level) + QStringLiteral("o"), QString::number(level), 12);
+    loadGrid(QString::number(level) + QStringLiteral("os"), QString::number(level) + QStringLiteral("s"), 12);
 }
 
-// 7.1.5: пример + цифровая клавиатура; Done сверяет m_mathInput с m_mathAnswer.
-void MPicturesEngine::build715() {
+// 7.1.5: врач — пример с ответом + «Ответ пациента»; пациент — пример с полем, клавиатура, Готово.
+void MPicturesEngine::generate715() {
     const bool single = (p2 != QStringLiteral("Двузначные"));
     auto rnd = [](int a, int b) { return a + int(QRandomGenerator::global()->bounded(b - a + 1)); };
     int x = 0, y = 0, z = 0, w = 0;
-    QString expr;
-    if (m_mathAnswer.isEmpty() || m_mathExpr.isEmpty()) {
-        if (p1 == QStringLiteral("x+y=?")) {
+    if (p1 == QStringLiteral("x+y=?")) {
+        x = single ? rnd(0, 9) : rnd(11, 99);
+        y = rnd(0, 9);
+        z = x + y;
+        m_mathTemplate = QStringLiteral("%1+%2=q").arg(x).arg(y);
+        m_mathAnswer = QString::number(z);
+    } else if (p1 == QStringLiteral("x-y=?")) {
+        do {
+            x = single ? rnd(0, 9) : rnd(11, 99);
+            y = rnd(0, 9);
+            z = x - y;
+        } while (z < 0);
+        m_mathTemplate = QStringLiteral("%1-%2=q").arg(x).arg(y);
+        m_mathAnswer = QString::number(z);
+    } else if (p1 == QStringLiteral("x:y=?")) {
+        do {
+            x = single ? rnd(1, 9) : rnd(11, 99);
+            y = rnd(1, 9);
+        } while (x % y != 0);
+        z = x / y;
+        m_mathTemplate = QStringLiteral("%1:%2=q").arg(x).arg(y);
+        m_mathAnswer = QString::number(z);
+    } else if (p1 == QStringLiteral("x+y+z=?")) {
+        x = single ? rnd(0, 9) : rnd(11, 99);
+        y = rnd(0, 9);
+        z = rnd(0, 9);
+        w = x + y + z;
+        m_mathTemplate = QStringLiteral("%1+%2+%3=q").arg(x).arg(y).arg(z);
+        m_mathAnswer = QString::number(w);
+    } else if (p1 == QStringLiteral("x+y-z=?")) {
+        do {
+            x = single ? rnd(0, 9) : rnd(11, 99);
+            y = rnd(0, 9);
+            z = rnd(0, 9);
+            w = x + y - z;
+        } while (w < 0);
+        m_mathTemplate = QStringLiteral("%1+%2-%3=q").arg(x).arg(y).arg(z);
+        m_mathAnswer = QString::number(w);
+    } else { // x?y=z — отсутствующий знак
+        const int act = rnd(1, 4);
+        QString op;
+        if (act == 1) {
             x = single ? rnd(0, 9) : rnd(11, 99);
             y = rnd(0, 9);
             z = x + y;
-            expr = QStringLiteral("%1+%2=").arg(x).arg(y);
-            m_mathAnswer = QString::number(z);
-        } else if (p1 == QStringLiteral("x-y=?")) {
+            op = QStringLiteral("+");
+        } else if (act == 2) {
             do {
                 x = single ? rnd(0, 9) : rnd(11, 99);
                 y = rnd(0, 9);
                 z = x - y;
             } while (z < 0);
-            expr = QStringLiteral("%1-%2=").arg(x).arg(y);
-            m_mathAnswer = QString::number(z);
-        } else if (p1 == QStringLiteral("x:y=?")) {
-            y = rnd(1, 9);
-            z = rnd(1, 9);
-            x = y * z;
-            expr = QStringLiteral("%1:%2=").arg(x).arg(y);
-            m_mathAnswer = QString::number(z);
-        } else if (p1 == QStringLiteral("x+y+z=?")) {
-            x = rnd(0, 9);
+            op = QStringLiteral("-");
+        } else if (act == 3) {
+            x = single ? rnd(0, 9) : rnd(11, 99);
             y = rnd(0, 9);
-            z = rnd(0, 9);
-            w = x + y + z;
-            expr = QStringLiteral("%1+%2+%3=").arg(x).arg(y).arg(z);
-            m_mathAnswer = QString::number(w);
-        } else if (p1 == QStringLiteral("x+y-z=?")) {
+            z = x * y;
+            op = QStringLiteral("x");
+        } else {
             do {
-                x = rnd(0, 9);
-                y = rnd(0, 9);
-                z = rnd(0, 9);
-                w = x + y - z;
-            } while (w < 0);
-            expr = QStringLiteral("%1+%2-%3=").arg(x).arg(y).arg(z);
-            m_mathAnswer = QString::number(w);
-        } else { // x?y=z
-            x = rnd(0, 9);
-            y = rnd(0, 9);
-            z = x + y;
-            expr = QStringLiteral("%1?%2=%3").arg(x).arg(y).arg(z);
-            m_mathAnswer = QStringLiteral("+");
+                x = rnd(1, 9);
+                y = rnd(1, 9);
+            } while (x % y != 0);
+            z = x / y;
+            op = QStringLiteral(":");
         }
+        m_mathTemplate = QStringLiteral("%1q%2=%3").arg(x).arg(y).arg(z);
+        m_mathAnswer = op;
     }
-    if (!m_mathExpr.isEmpty()) {
-        expr = m_mathExpr;
+}
+
+void MPicturesEngine::build715() {
+    if (m_mathTemplate.isEmpty() || m_mathAnswer.isEmpty()) {
+        generate715();
     }
-    if (expr.isEmpty()) {
-        return;
-    }
-    m_mathExpr = expr;
+    layout715();
+}
+
+void MPicturesEngine::layout715() {
+    const bool signMode = (p1 == QStringLiteral("x?y=z"));
+    const QString titleText = signMode ? QStringLiteral("Введите отсутствующий математический знак")
+                                       : QStringLiteral("Введите правильный ответ");
 
     const int title = addSprite();
-    sprites[title].setText(QStringLiteral("Введите правильный ответ"), 28, Qt::black);
-    sprites[title].x = (1920 - sprites[title].w) / 2;
-    sprites[title].y = 120;
+    sprites[title].setText(titleText, 28, Qt::black);
+    sprites[title].setCenterX(1920);
+    sprites[title].y = 140;
     sprites[title].name = QStringLiteral("txt");
 
-    const int eq = addSprite();
-    sprites[eq].setText(expr + m_mathInput, 44, Qt::black);
-    sprites[eq].x = (1920 - sprites[eq].w) / 2;
-    sprites[eq].y = 280;
-    sprites[eq].name = QStringLiteral("expr");
+    // ---- Экран специалиста: полный пример с ответом ----
+    QString docExpr;
+    for (QChar ch : m_mathTemplate) {
+        docExpr += (ch == QLatin1Char('q')) ? m_mathAnswer : QString(ch);
+    }
+    // Показать «x» как знак умножения у врача, если ответ x
+    const int docEq = addSprite();
+    sprites[docEq].setText(docExpr, 44, Qt::black);
+    sprites[docEq].setCenterX(1920);
+    sprites[docEq].y = 280;
+    sprites[docEq].doctorOnly = true;
+    sprites[docEq].name = QStringLiteral("docExpr");
 
-    // Клавиатура 0–9, clean (x), enter
-    const QStringList keys = {QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3"),
-                              QStringLiteral("4"), QStringLiteral("5"), QStringLiteral("6"),
-                              QStringLiteral("7"), QStringLiteral("8"), QStringLiteral("9"),
-                              QStringLiteral("x"), QStringLiteral("0"), QStringLiteral("enter")};
-    int kx = 700;
-    int ky = 450;
-    for (int i = 0; i < keys.size(); ++i) {
-        const QString &k = keys[i];
-        const QString file = (k == QLatin1String("x")) ? QStringLiteral("x.png")
-                             : (k == QLatin1String("enter")) ? QStringLiteral("enter.png")
-                                                            : (k + QStringLiteral(".png"));
-        const int ki = addSprite();
-        sprites[ki].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/") + file));
-        sprites[ki].x = kx;
-        sprites[ki].y = ky;
-        sprites[ki].name = QStringLiteral("key_") + k;
-        kx += sprites[ki].w + 10;
-        if ((i + 1) % 3 == 0) {
-            kx = 700;
-            ky += sprites[ki].h + 10;
+    const int docCap = addSprite();
+    sprites[docCap].setText(QStringLiteral("Ответ пациента"), 28, Qt::black);
+    sprites[docCap].y = 420;
+    sprites[docCap].doctorOnly = true;
+    sprites[docCap].name = QStringLiteral("docCap");
+
+    const int docBox = addSprite();
+    sprites[docBox].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/enter.png")), 45);
+    sprites[docBox].y = 410;
+    sprites[docBox].doctorOnly = true;
+    sprites[docBox].name = QStringLiteral("docEnter");
+
+    sprites[docCap].x = (1920 - (sprites[docCap].w + 24 + sprites[docBox].w)) / 2;
+    sprites[docBox].x = sprites[docCap].x + sprites[docCap].w + 24;
+
+    // ---- Экран пациента: пример с полем «q» ----
+    int px = 0;
+    QVector<int> patParts;
+    for (QChar ch : m_mathTemplate) {
+        const int i = addSprite();
+        if (ch == QLatin1Char('q')) {
+            sprites[i].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/enter.png")), 45);
+            sprites[i].name = QStringLiteral("enter");
+        } else {
+            sprites[i].setText(QString(ch), 40, Qt::black);
+            sprites[i].name = QStringLiteral("patTok");
+        }
+        sprites[i].patientOnly = true;
+        sprites[i].y = 300;
+        patParts.append(i);
+        px += sprites[i].w;
+    }
+    const int clean = addSprite();
+    sprites[clean].setText(QStringLiteral("Очистить поле"), 22, Qt::black);
+    sprites[clean].patientOnly = true;
+    sprites[clean].name = QStringLiteral("clean");
+    sprites[clean].y = 330;
+    const int rowW = px + 50 + sprites[clean].w;
+    int x0 = (1920 - rowW) / 2;
+    for (int i : patParts) {
+        sprites[i].x = x0;
+        x0 += sprites[i].w;
+    }
+    sprites[clean].x = x0 + 50;
+    sprites[clean].visible = !m_mathRevealed;
+
+    // Ввод поверх поля enter (пациент) и docEnter (врач)
+    refresh715Input();
+
+    // Клавиатура
+    if (!m_mathRevealed) {
+        if (!signMode) {
+            const QStringList digits = {QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3"),
+                                        QStringLiteral("4"), QStringLiteral("5"), QStringLiteral("6"),
+                                        QStringLiteral("7"), QStringLiteral("8"), QStringLiteral("9"),
+                                        QStringLiteral("0")};
+            int total = 0;
+            QVector<int> keys;
+            for (const QString &d : digits) {
+                const int ki = addSprite();
+                sprites[ki].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/") + d + QStringLiteral(".png")), 80);
+                sprites[ki].y = 550;
+                sprites[ki].name = QStringLiteral("answer");
+                sprites[ki].name2 = d;
+                sprites[ki].patientOnly = true;
+                keys.append(ki);
+                total += sprites[ki].w;
+            }
+            int kx = (1920 - total) / 2;
+            for (int ki : keys) {
+                sprites[ki].x = kx;
+                kx += sprites[ki].w;
+            }
+        } else {
+            static const char *ops[] = {"+", "-", "x", ":"};
+            int total = 0;
+            QVector<int> keys;
+            for (const char *op : ops) {
+                const QString opCh = QString::fromLatin1(op);
+                const QString file =
+                    (opCh == QLatin1String(":")) ? QStringLiteral("r.png") : (opCh + QStringLiteral(".png"));
+                const int ki = addSprite();
+                sprites[ki].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/") + file), 80);
+                sprites[ki].y = 550;
+                sprites[ki].name = QStringLiteral("answer");
+                sprites[ki].name2 = opCh;
+                sprites[ki].patientOnly = true;
+                keys.append(ki);
+                total += sprites[ki].w + 50;
+            }
+            total -= 50;
+            int kx = (1920 - total) / 2;
+            for (int ki : keys) {
+                sprites[ki].x = kx;
+                kx += sprites[ki].w + 50;
+            }
         }
     }
-    if (p1 == QStringLiteral("x?y=z")) {
-        static const char *ops[] = {"-", ":", "+", "x"};
-        int ox = 350;
-        for (int o = 0; o < 4; ++o) {
-            const QString opCh = QString::fromLatin1(ops[o]);
-            const QString file =
-                (opCh == QLatin1String(":")) ? QStringLiteral("r.png") : (opCh + QStringLiteral(".png"));
-            const int oi = addSprite();
-            sprites[oi].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/") + file), 80);
-            sprites[oi].x = ox;
-            sprites[oi].y = 550;
-            sprites[oi].name = QStringLiteral("key_op");
-            sprites[oi].name2 = QString::fromLatin1(ops[o]);
-            ox += sprites[oi].w + 50;
+
+    if (!m_mathRevealed) {
+        addDoneButton(1250, 735);
+        sprites.last().patientOnly = true;
+    }
+}
+
+void MPicturesEngine::refresh715Input() {
+    // Удалить прежние оверлеи ввода
+    for (int i = sprites.size() - 1; i >= 0; --i) {
+        if (sprites[i].name == QLatin1String("uanswer") || sprites[i].name == QLatin1String("uenter")) {
+            sprites.removeAt(i);
         }
     }
-    addDoneButton(pc(1500 - 250), pc(600 + 135));
+    if (m_mathInput.isEmpty()) {
+        return;
+    }
+    const int enter = indexByName(QStringLiteral("enter"));
+    if (enter >= 0) {
+        const int ui = addSprite();
+        sprites[ui].setText(m_mathInput, 40, Qt::black);
+        sprites[ui].x = sprites[enter].x + (sprites[enter].w - sprites[ui].w) / 2;
+        sprites[ui].y = sprites[enter].y + (sprites[enter].h - sprites[ui].h) / 2;
+        sprites[ui].name = QStringLiteral("uanswer");
+        sprites[ui].patientOnly = true;
+        if (m_mathRevealed) {
+            // цвет рамки уже на enter
+        }
+    }
+    const int docEnter = indexByName(QStringLiteral("docEnter"));
+    if (docEnter >= 0) {
+        const int ui = addSprite();
+        sprites[ui].setText(m_mathInput, 40, Qt::black);
+        sprites[ui].x = sprites[docEnter].x + (sprites[docEnter].w - sprites[ui].w) / 2;
+        sprites[ui].y = sprites[docEnter].y + (sprites[docEnter].h - sprites[ui].h) / 2 + 5;
+        sprites[ui].name = QStringLiteral("uenter");
+        sprites[ui].doctorOnly = true;
+    }
+}
+
+void MPicturesEngine::finish715(bool wrong) {
+    m_mathRevealed = true;
+    const int enter = indexByName(QStringLiteral("enter"));
+    const int docEnter = indexByName(QStringLiteral("docEnter"));
+    if (enter >= 0) {
+        sprites[enter].green = !wrong;
+        sprites[enter].red = wrong;
+    }
+    if (docEnter >= 0) {
+        sprites[docEnter].green = !wrong;
+        sprites[docEnter].red = wrong;
+    }
+    // Скрыть клавиатуру и «Очистить поле»
+    for (ExSprite &s : sprites) {
+        if (s.name == QLatin1String("answer") || s.name == QLatin1String("clean")) {
+            s.visible = false;
+        }
+    }
+    if (wrong && p1 != QStringLiteral("x?y=z")) {
+        const int hint = addSprite();
+        sprites[hint].setText(QStringLiteral("Правильный ответ «%1»").arg(m_mathAnswer), 28, Qt::black);
+        sprites[hint].setCenterX(1920);
+        sprites[hint].y = 500;
+        sprites[hint].name = QStringLiteral("rightHint");
+    }
+    if (wrong && p1 == QStringLiteral("x?y=z")) {
+        // Подсветить верный знак на клавиатуре зелёным (если ещё в сцене — пересоберём видимыми)
+        for (ExSprite &s : sprites) {
+            if (s.name == QLatin1String("answer")) {
+                s.visible = true;
+                s.green = (s.name2 == m_mathAnswer);
+                s.red = false;
+            }
+        }
+    }
+    finishDone(wrong);
+}
+
+void MPicturesEngine::settle715() {
+    if (runtime != QLatin1String("7.1.5") || block) {
+        return;
+    }
+    if (m_mathInput.isEmpty()) {
+        return;
+    }
+    emit resultRecorded(true);
+    block = true;
+}
+
+void MPicturesEngine::reset715Problem() {
+    settle715();
+    m_mathInput.clear();
+    m_mathAnswer.clear();
+    m_mathTemplate.clear();
+    m_mathRevealed = false;
+    block = false;
 }
 
 void MPicturesEngine::setClockTime(const QString &timeUnderscore) {
@@ -1007,7 +1233,7 @@ void MPicturesEngine::stepClockHand(bool right) {
     emit changed();
 }
 
-// 7.1.8: образец справа, часы слева, поворот стрелок, done с допуском ±0.3 ч/мин.
+// 7.1.8: образец справа, часы слева; координаты пациента абсолютные (без pc/*100/70).
 void MPicturesEngine::build718() {
     const QStringList lines = ExAssets::readLines(ExAssets::exnPath(QStringLiteral("7.1.8/data.txt")));
     const int ex = qBound(1, currentEx, lines.size());
@@ -1015,90 +1241,126 @@ void MPicturesEngine::build718() {
         return;
     }
     m_clockAnswer = lines.at(ex - 1).trimmed();
+    m_clockHand = QStringLiteral("min");
     const QString base = QStringLiteral("7.1.8/");
+    const int S = 80; // smaller пациента
+    auto sc = [S](int v) { return v * S / 100; };
 
     const int title = addSprite();
-    sprites[title].setText(QStringLiteral("Установите время на часах слева, как на часах справа"), 20, Qt::black);
+    sprites[title].setText(QStringLiteral("Установите время на часах слева, как на часах справа"), 32, Qt::black);
     sprites[title].setCenterX(1920);
-    sprites[title].y = pc(100 + 98);
+    sprites[title].y = 70;
+    sprites[title].name = QStringLiteral("txt");
 
-    const QString samplePng = base + QString::number(ex) + QStringLiteral(". ") + m_clockAnswer + QStringLiteral(".png");
+    // Два циферблата равномерно по горизонтали
+    const int clockSz = sc(600);
+    const int gap = 120;
+    const int rowW = clockSz * 2 + gap;
+    const int xL = (1920 - rowW) / 2;
+    const int xR = xL + clockSz + gap;
+    const int yC = 200;
+
+    const QString samplePng =
+        base + QString::number(ex) + QStringLiteral(". ") + m_clockAnswer + QStringLiteral(".png");
     const int sample = addSprite();
-    sprites[sample].setImage(ExAssets::exnPath(samplePng), 80);
-    sprites[sample].x = pc(1300 - 150);
-    sprites[sample].y = pc(300);
+    sprites[sample].setImage(ExAssets::exnPath(samplePng), S);
+    sprites[sample].x = xR;
+    sprites[sample].y = yC;
+    sprites[sample].name = QStringLiteral("sample");
 
     const int clock = addSprite();
-    sprites[clock].setImage(ExAssets::exnPath(base + QStringLiteral("clock2.png")), 80);
-    sprites[clock].x = pc(310);
-    sprites[clock].y = pc(300);
+    sprites[clock].setImage(ExAssets::exnPath(base + QStringLiteral("clock2.png")), S);
+    QPixmap docFace = ExAssets::pixmap(ExAssets::exnPath(base + QStringLiteral("clock1.png")));
+    if (!docFace.isNull()) {
+        sprites[clock].doctorPix = docFace.scaled(clockSz, clockSz, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    sprites[clock].x = xL;
+    sprites[clock].y = yC;
     sprites[clock].name = QStringLiteral("clock");
 
-    const int bx = pc(310);
-    const int by = pc(300);
+    // Стрелки: смещения как в i7.1.8 относительно левого верхнего угла циферблата
     const int mHand = addSprite();
-    sprites[mHand].setImage(ExAssets::exnPath(base + QStringLiteral("marray.png")), 80);
-    sprites[mHand].x = bx + pc(277 * 80 / 100);
-    sprites[mHand].y = by + pc(301 * 80 / 100);
+    sprites[mHand].setImage(ExAssets::exnPath(base + QStringLiteral("marray.png")), S);
+    sprites[mHand].x = xL + sc(277);
+    sprites[mHand].y = yC + sc(301);
     sprites[mHand].name = QStringLiteral("marray");
-    sprites[mHand].pivotX = bx + pc(295 * 80 / 100);
-    sprites[mHand].pivotY = by + pc(304 * 80 / 100);
+    sprites[mHand].pivotX = xL + sc(295);
+    sprites[mHand].pivotY = yC + sc(304);
 
     const int hHand = addSprite();
-    sprites[hHand].setImage(ExAssets::exnPath(base + QStringLiteral("harray.png")), 80);
-    sprites[hHand].x = bx + pc(300 * 80 / 100);
-    sprites[hHand].y = by + pc(283 * 80 / 100);
+    sprites[hHand].setImage(ExAssets::exnPath(base + QStringLiteral("harray.png")), S);
+    sprites[hHand].x = xL + sc(300);
+    sprites[hHand].y = yC + sc(283);
     sprites[hHand].name = QStringLiteral("harray");
-    sprites[hHand].pivotX = bx + pc(295 * 80 / 100);
-    sprites[hHand].pivotY = by + pc(304 * 80 / 100);
+    sprites[hHand].pivotX = xL + sc(295);
+    sprites[hHand].pivotY = yC + sc(304);
+
+    // Кнопки поворота — по бокам левых часов (только пациент)
+    const int bleft = addSprite();
+    sprites[bleft].setImage(ExAssets::exnPath(base + QStringLiteral("left.png")), 100);
+    sprites[bleft].x = xL - sprites[bleft].w - 16;
+    sprites[bleft].y = yC + (clockSz - sprites[bleft].h) / 2;
+    sprites[bleft].name = QStringLiteral("bleft");
+    sprites[bleft].patientOnly = true;
 
     const int bright = addSprite();
     sprites[bright].setImage(ExAssets::exnPath(base + QStringLiteral("right.png")), 100);
-    sprites[bright].x = pc(830);
-    sprites[bright].y = pc(520);
+    sprites[bright].x = xL + clockSz + 16;
+    sprites[bright].y = yC + (clockSz - sprites[bright].h) / 2;
     sprites[bright].name = QStringLiteral("bright");
+    sprites[bright].patientOnly = true;
 
-    const int bleft = addSprite();
-    sprites[bleft].setImage(ExAssets::exnPath(base + QStringLiteral("left.png")), 100);
-    sprites[bleft].x = pc(90);
-    sprites[bleft].y = pc(520);
-    sprites[bleft].name = QStringLiteral("bleft");
-
+    // Часовая / Минутная под левыми часами
     const int bmin = addSprite();
     sprites[bmin].setImage(ExAssets::exnPath(base + QStringLiteral("mon.png")), 100);
-    sprites[bmin].x = pc(90 + 280);
-    sprites[bmin].y = pc(820);
     sprites[bmin].name = QStringLiteral("bmin");
+    sprites[bmin].patientOnly = true;
 
     const int bhour = addSprite();
     sprites[bhour].setImage(ExAssets::exnPath(base + QStringLiteral("hoff.png")), 100);
-    sprites[bhour].x = sprites[bmin].x + sprites[bmin].w;
-    sprites[bhour].y = pc(820);
     sprites[bhour].name = QStringLiteral("bhour");
+    sprites[bhour].patientOnly = true;
 
-    addDoneButton(pc(1500 + 40), pc(800 + 35));
+    const int togglesW = sprites[bmin].w + sprites[bhour].w;
+    sprites[bmin].x = xL + (clockSz - togglesW) / 2;
+    sprites[bmin].y = yC + clockSz + 24;
+    sprites[bhour].x = sprites[bmin].x + sprites[bmin].w;
+    sprites[bhour].y = sprites[bmin].y;
+
+    addDoneButton(1540, 835);
+    sprites.last().patientOnly = true;
+
     setClockTime(QStringLiteral("13_10"));
 }
 
 // 7.1.7: одна наложенная картинка; p1=уровень 1..3, p3=« Подсказка» или пусто.
 void MPicturesEngine::build717() {
+    // Файлы: «1.1 .png» (пробел) или «1.1 Подсказка.png» — как d7.1.7 param2.
     const int level = qBound(1, p1.toInt() > 0 ? p1.toInt() : 1, 3);
     const int ex = qBound(1, currentEx, 9);
-    const QString hint = p3; // « Подсказка» или ""
-    const QString path = ExAssets::exnPath(
-        QStringLiteral("7.1.7/%1/%1.%2%3.png").arg(level).arg(ex).arg(hint));
+    QString hint = p3;
+    if (hint.isEmpty()) {
+        hint = QStringLiteral(" ");
+    }
+    const QString path =
+        ExAssets::exnPath(QStringLiteral("7.1.7/%1/%1.%2%3.png").arg(level).arg(ex).arg(hint));
     const int i = addSprite();
-    sprites[i].setImage(path);
+    sprites[i].setImage(path, 100);
+    if (sprites[i].pix.isNull()) {
+        // запасной путь без лишнего пробела
+        sprites[i].setImage(
+            ExAssets::exnPath(QStringLiteral("7.1.7/%1/%1.%2.png").arg(level).arg(ex)), 100);
+    }
     if (!sprites[i].pix.isNull()) {
         sprites[i].w = sprites[i].pix.width();
         sprites[i].h = sprites[i].pix.height();
     }
     sprites[i].x = (1920 - sprites[i].w) / 2;
-    sprites[i].y = 120;
+    sprites[i].y = 80;
     sprites[i].name = QStringLiteral("pic");
 }
 
-// 7.1.9: вертикальный текст; p1 = down|up.
+// 7.1.9: вертикальный текст; p1 = down|up. У врача сверху — полная фраза по горизонтали.
 void MPicturesEngine::build719() {
     const QStringList lines = ExAssets::readLines(ExAssets::exnPath(QStringLiteral("7.1.9/data.txt")));
     if (currentEx < 1 || currentEx > lines.size()) {
@@ -1109,28 +1371,56 @@ void MPicturesEngine::build719() {
         return;
     }
     const bool down = (p1 != QStringLiteral("up"));
-    const QStringList wordsDown = parts[0].trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const QString fullText = parts[0].trimmed();
+    const QStringList wordsDown = fullText.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     const QStringList wordsUp = parts[1].trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    int docX = 700;
+    const QStringList &words = down ? wordsDown : wordsUp;
+
+    // Полный текст по горизонтали — только у специалиста
+    const int docTitle = addSprite();
+    sprites[docTitle].setText(fullText, 28, Qt::black);
+    sprites[docTitle].setCenterX(1920);
+    sprites[docTitle].y = 60;
+    sprites[docTitle].doctorOnly = true;
+    sprites[docTitle].name = QStringLiteral("full");
+
     const int colStep = 100;
-    for (int wi = 0; wi < wordsDown.size(); ++wi) {
-        const QString w = down ? wordsDown.at(wi) : wordsUp.value(wi);
-        int docY = 220;
-        for (QChar ch : w) {
-            const int i = addSprite();
-            sprites[i].setText(QString(ch), 70, Qt::black);
-            sprites[i].x = pc(docX);
-            sprites[i].y = pc(docY);
-            sprites[i].name = QStringLiteral("ch");
-            docY += 70;
-        }
-        docX += colStep;
+    const int letterStep = 70;
+    const int fontSz = 70;
+    const int startY = 200;
+
+    // Сначала измерим ширину блока колонок
+    int blockW = 0;
+    if (!words.isEmpty()) {
+        blockW = words.size() * colStep;
     }
     const QString arrowFile = down ? QStringLiteral("adown.png") : QStringLiteral("aup.png");
+    QPixmap arrowPm = ExAssets::pixmap(ExAssets::exnPath(QStringLiteral("7.1.9/") + arrowFile));
+    const int arrowW = arrowPm.isNull() ? 52 : arrowPm.width();
+    const int gapArrow = 40;
+    const int totalW = arrowW + gapArrow + blockW;
+    const int x0 = (1920 - totalW) / 2;
+
     const int ar = addSprite();
     sprites[ar].setImage(ExAssets::exnPath(QStringLiteral("7.1.9/") + arrowFile), 100);
-    sprites[ar].x = pc(600);
-    sprites[ar].y = pc(350);
+    sprites[ar].x = x0;
+    sprites[ar].y = startY + 80;
+    sprites[ar].name = QStringLiteral("arrow");
+
+    int colX = x0 + arrowW + gapArrow;
+    for (int wi = 0; wi < words.size(); ++wi) {
+        const QString &w = words.at(wi);
+        int y = startY;
+        for (QChar ch : w) {
+            const int i = addSprite();
+            sprites[i].setText(QString(ch), fontSz, Qt::black);
+            sprites[i].x = colX + (colStep - sprites[i].w) / 2;
+            sprites[i].y = y;
+            sprites[i].name = QStringLiteral("ch");
+            y += letterStep;
+        }
+        colX += colStep;
+    }
 }
 
 // ---------------- ввод ----------------
@@ -1208,56 +1498,51 @@ void MPicturesEngine::patientRelease(const QPoint &p) {
                 if (ch > 12) {
                     ch -= 12;
                 }
-                const double raz1 = std::abs(th - ch);
-                const double raz2 = std::abs(tgt[1].toDouble() - std::abs(cur[1].toDouble()));
-                const bool ok = raz1 < 0.3 && raz2 < 0.3;
+                // минуты: учесть переход через 60
+                double dm = std::abs(tgt[1].toDouble() - cur[1].toDouble());
+                if (dm > 30) {
+                    dm = 60 - dm;
+                }
+                double dh = std::abs(th - ch);
+                if (dh > 6) {
+                    dh = 12 - dh;
+                }
+                const bool ok = dh < 0.3 && dm < 0.3;
                 const int ci = indexByName(QStringLiteral("clock"));
                 if (ci >= 0) {
                     sprites[ci].green = ok;
                     sprites[ci].red = !ok;
                 }
                 finishDone(!ok);
-                emit resultRecorded(!ok);
             }
             return;
         }
     }
     if (runtime == QLatin1String("7.1.5") && mv >= 0 && mv < sprites.size() && !block) {
         const QString &nm = sprites[mv].name;
-        if (nm == QLatin1String("key_op")) {
-            const int maxLen = (p1 == QStringLiteral("x?y=z")) ? 1 : 4;
-            if (m_mathInput.size() < maxLen) {
-                m_mathInput = sprites[mv].name2;
-            }
-            rebuild(false);
+        if (nm == QLatin1String("clean")) {
+            m_mathInput.clear();
+            refresh715Input();
+            emit changed();
             return;
         }
-        if (nm.startsWith(QStringLiteral("key_"))) {
-            const QString key = nm.mid(4);
-            if (key == QLatin1String("x")) {
-                m_mathInput.clear();
-            } else if (key == QLatin1String("enter")) {
-                return;
+        if (nm == QLatin1String("answer") && sprites[mv].visible) {
+            const bool signMode = (p1 == QStringLiteral("x?y=z"));
+            if (signMode) {
+                m_mathInput = sprites[mv].name2; // замена знака
             } else {
-                const int maxLen = (p1 == QStringLiteral("x?y=z")) ? 1 : 4;
+                const int maxLen = 3;
                 if (m_mathInput.size() < maxLen) {
-                    m_mathInput += key;
+                    m_mathInput += sprites[mv].name2;
                 }
             }
-            rebuild(false);
+            refresh715Input();
+            emit changed();
             return;
         }
         if (nm == QLatin1String(kDoneName) && !m_mathInput.isEmpty()) {
-            QString typed = m_mathInput;
-            if (p1 == QStringLiteral("x?y=z") && typed == QLatin1String("x")) {
-                typed = QStringLiteral("*");
-            }
-            if (p1 == QStringLiteral("x?y=z") && typed == QLatin1String("r")) {
-                typed = QStringLiteral(":");
-            }
-            const bool ok = (typed == m_mathAnswer);
-            finishDone(!ok);
-            emit resultRecorded(!ok);
+            const bool ok = (m_mathInput == m_mathAnswer);
+            finish715(!ok);
             return;
         }
     }
@@ -1340,14 +1625,26 @@ void MPicturesEngine::patientRelease(const QPoint &p) {
                 emit changed();
                 return;
             }
-            const int level = qBound(1, currentEx, 3);
-            const QString sub = a.name2;
-            const QString folder = QStringLiteral("7.1.4/%1/").arg(sub);
-            a.setImage(ExAssets::exnPath(folder + a.name + QStringLiteral(" зеленый.png")), 70);
-            s.setImage(ExAssets::exnPath(folder + s.name + QStringLiteral(" зеленый.png")), 70);
-            a.name = QStringLiteral("ok");
-            s.name = QStringLiteral("ok");
-            a.border = false;
+            // Как в оригинале / 7.1.3: цифры остаются, подменяется «… зеленый.png» (папки 1/1s без арабских).
+            const int picScale = 100;
+            auto paintGreen = [&](ExSprite &sp) {
+                const QString path =
+                    ExAssets::exnPath(QStringLiteral("7.1.4/%1/%2 зеленый.png").arg(sp.name2, sp.name));
+                const int ox = sp.x;
+                const int oy = sp.y;
+                const int ow = sp.w;
+                const int oh = sp.h;
+                sp.setImage(path, picScale);
+                if (!sp.pix.isNull()) {
+                    sp.doctorPix = sp.pix;
+                    sp.x = ox + (ow - sp.w) / 2;
+                    sp.y = oy + (oh - sp.h) / 2;
+                }
+                sp.border = false;
+                sp.name = QStringLiteral("ok");
+            };
+            paintGreen(a);
+            paintGreen(s);
             m_pairSel = -1;
             ExAssets::playCorrect();
             emit resultRecorded(false);

@@ -7,6 +7,7 @@
 
 class ExCanvas;
 class ImageButton;
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -71,6 +72,8 @@ public:
     QWidget *showCheck = nullptr; // 1.2.3 checkBox (QCheckBox)
     QSlider *metroSlider = nullptr;
     QWidget *metroPanel = nullptr;
+    // 7.1.7: «Найденные предметы» (0..4 — предметы, 5 — «Ничего»)
+    QCheckBox *foundChecks[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 
     // Зеркало экрана пациента
     ExCanvas *mirror = nullptr;

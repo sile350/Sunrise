@@ -32,11 +32,15 @@ public:
     int memIndex2 = -1;      // 6.1.3 / 7.2.1
     QString order711;        // номер пары «1»..«20» для showp
     bool podShown = false;   // 7.1.1: заливка вместо контура
-    QString answer711;       // «1;p…» / «2;p…» — целевой ответ врача
+    QString answer711;       // имя целевой картинки «p…» (ПКМ врача)
+    int phase711 = 0;        // 0 = Покажите, 1 = Подпишите (без combo)
+    bool touched711 = false; // было взаимодействие (выделение/перемещение)
 
     void rebuild(bool resetState = true);
     void reveal612();
     void setPod711(bool filled); // showp: контур ↔ заливка
+    void settle711();            // незавершённое → выполнено неверно
+    void again711();             // Покажите→Подпишите; в Подпишите — сброс фазы
     int recordCount() const;
     void setExplain(bool on);
 
@@ -44,6 +48,7 @@ public:
     void patientMove(const QPoint &p) override;
     void patientRelease(const QPoint &p) override;
     void doctorClick(const QPoint &p) override;
+    void doctorClick(const QPoint &p, Qt::MouseButton button) override;
 
 private:
     struct Group {
@@ -75,6 +80,12 @@ private:
     void build712();
     void build721();
     static QString strip711Label(QString s);
+    bool progress711() const;
+    void placeLabel711(int labelIdx);
+    void returnLabel711(int labelIdx);
+    bool labelUnderPic711(int labelIdx, int picIdx) const;
+    void fillPods711();
+    int selectedPic711() const;
     // помощники
     int addText(const QString &text, int x, int y, int fontSize = 26, const QColor &c = Qt::black,
                 const QString &name = QString(), bool movable = false, int scale = 100, int extraPadX = 0);

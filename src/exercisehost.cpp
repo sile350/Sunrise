@@ -485,6 +485,7 @@ void ExerciseHost::layoutCover() {
     case ExCoverKind::C614: top = 220; break;
     case ExCoverKind::C711: top = 250; break;
     case ExCoverKind::C712: top = 100; break;
+    case ExCoverKind::C717: top = 250; break; // _717: mp.Top = 250 — ниже списка «Найденные предметы»
     case ExCoverKind::C721: top = 150; break;
     case ExCoverKind::C523: top = 200; break;
     default: top = 150; break;
@@ -544,6 +545,30 @@ void ExerciseHost::wireCover() {
             m_cover->modePic->setImagePath(ExAssets::exnPath(img));
             applyParams(true);
         });
+    }
+    if (m_rt.coverKind == ExCoverKind::C717) {
+        for (int i = 0; i < 5; ++i) {
+            if (c->foundChecks[i]) {
+                connect(c->foundChecks[i], &QCheckBox::toggled, this, [this, i](bool on) {
+                    if (on && m_cover->foundChecks[5]) {
+                        m_cover->foundChecks[5]->setChecked(false);
+                    }
+                    Q_UNUSED(i);
+                });
+            }
+        }
+        if (c->foundChecks[5]) {
+            connect(c->foundChecks[5], &QCheckBox::toggled, this, [this](bool on) {
+                if (!on) {
+                    return;
+                }
+                for (int i = 0; i < 5; ++i) {
+                    if (m_cover->foundChecks[i]) {
+                        m_cover->foundChecks[i]->setChecked(false);
+                    }
+                }
+            });
+        }
     }
     if (m_rt.coverKind != ExCoverKind::C514) {
         for (ImageButton *b : {c->showp, c->explainBtn, c->showStory}) {
@@ -938,17 +963,41 @@ void ExerciseHost::updateVisibility() {
     case ExCoverKind::C711:
         vis(c->showp, true);
         vis(c->bagain, run);
-        vis(c->combo1, !run);
         break;
     case ExCoverKind::C721:
         break;
     case ExCoverKind::C713:
+        vis(c->bagain, run);
+        break;
     case ExCoverKind::C715:
         vis(c->bagain, run);
+        vis(c->combo1, true);
+        vis(c->combo2, true);
+        if (c->label1) {
+            c->label1->setVisible(true);
+        }
+        if (c->label4) {
+            c->label4->setVisible(true);
+        }
+        if (c->combo2) {
+            const bool signMode = c->combo1 && c->combo1->currentText() == QLatin1String("x?y=z");
+            c->combo2->setEnabled(!signMode);
+        }
         break;
     case ExCoverKind::C717:
         vis(c->showp, run);
         vis(c->combo1, !run);
+        if (c->label2) {
+            c->label2->setVisible(!run);
+        }
+        if (c->label1) {
+            c->label1->setVisible(true);
+        }
+        for (int i = 0; i < 6; ++i) {
+            if (c->foundChecks[i]) {
+                c->foundChecks[i]->setEnabled(run);
+            }
+        }
         break;
     case ExCoverKind::C719:
         vis(c->modePic, !run);
@@ -1089,7 +1138,9 @@ void ExerciseHost::applyParams(bool fresh) {
             m_mp->p1 = c->combo1 ? c->combo1->currentText() : QString();
             m_mp->p2 = c->combo2 ? c->combo2->currentText() : QString();
             if (m_rt.coverKind == ExCoverKind::C717) {
-                m_mp->p3 = m_hintShown ? QStringLiteral(" Подсказка") : QString();
+                // param2: « » или « Подсказка» → файлы «1.1 .png» / «1.1 Подсказка.png»
+                m_mp->p3 = m_hintShown ? QStringLiteral(" Подсказка") : QStringLiteral(" ");
+                syncFoundChecks717();
             }
             if (m_rt.coverKind == ExCoverKind::C719) {
                 m_mp->p1 = m_vertTextDir;
@@ -1148,7 +1199,7 @@ void ExerciseHost::applyParams(bool fresh) {
             case ExCoverKind::C614:
                 break;
             case ExCoverKind::C711:
-                m_mw->p1 = c->combo1 ? c->combo1->currentText() : QStringLiteral("Покажите");
+                // фаза phase711: 0=Покажите → again → 1=Подпишите (без combo)
                 break;
             case ExCoverKind::C712:
             case ExCoverKind::C721:
@@ -1372,6 +1423,23 @@ void ExerciseHost::onParamChanged(QComboBox *source) {
     case ExCoverKind::C436:
         // смена Устно/Письменно — обновить видимость RTF/зеркала
         break;
+    case ExCoverKind::C715:
+        // смена Действие/Числа: незавершённый ввод → неверно, новый пример
+        if (m_mp) {
+            m_mp->reset715Problem();
+        }
+        break;
+    case ExCoverKind::C717:
+        // _717.combo: сброс счётчиков и подсказки
+        m_ecounter = 0;
+        m_ecorrect = 0;
+        m_ex = 1;
+        m_hintShown = false;
+        clearFoundChecks717();
+        if (c->showp) {
+            c->showp->setImagePath(ExAssets::sysImage(QStringLiteral("showp.png")));
+        }
+        break;
     default:
         break;
     }
@@ -1561,8 +1629,18 @@ void ExerciseHost::onBegin() {
         applyParams(true);
     } else if (m_rt.coverKind == ExCoverKind::C436 || m_rt.coverKind == ExCoverKind::C514
                || m_rt.coverKind == ExCoverKind::C515 || m_rt.coverKind == ExCoverKind::C521
-               || m_rt.coverKind == ExCoverKind::C522 || m_rt.coverKind == ExCoverKind::C523) {
-        // Новые упр. 4.3.6 / 5.x: при «Начать» пересобрать сцену и сбросить выбор.
+               || m_rt.coverKind == ExCoverKind::C522 || m_rt.coverKind == ExCoverKind::C523
+               || m_rt.coverKind == ExCoverKind::C711) {
+        // 4.3.6 / 5.x / 7.1.1: при «Начать» пересобрать сцену (7.1.1 — с фазы Покажите).
+        if (m_rt.coverKind == ExCoverKind::C711 && m_mw) {
+            m_mw->phase711 = 0;
+            m_mw->podShown = false;
+            m_mw->answer711.clear();
+            m_mw->touched711 = false;
+            if (c->showp) {
+                c->showp->setImagePath(ExAssets::sysImage(QStringLiteral("showp.png")));
+            }
+        }
         applyParams(true);
     } else if (m_rt.coverKind == ExCoverKind::C225 || m_rt.coverKind == ExCoverKind::C114 ||
                (m_active && m_active->block)) {
@@ -1598,6 +1676,20 @@ void ExerciseHost::onStop() {
     // Кроссворд: при Стоп, если что-то открывали — незакрытые слова = неверно (как при «Следующее»).
     if (wasRunning && m_rt.coverKind == ExCoverKind::C436 && m_cross) {
         m_cross->settleBeforeNext();
+    }
+    if (wasRunning && m_rt.coverKind == ExCoverKind::C711 && m_mw) {
+        m_mw->settle711();
+    }
+    if (wasRunning && m_rt.coverKind == ExCoverKind::C715 && m_mp) {
+        m_mp->settle715();
+    }
+    if (wasRunning && m_rt.coverKind == ExCoverKind::C717) {
+        settleFoundChecks717();
+        clearFoundChecks717();
+        m_hintShown = false;
+        if (m_cover->showp) {
+            m_cover->showp->setImagePath(ExAssets::sysImage(QStringLiteral("showp.png")));
+        }
     }
     ExAssets::playMetronome(false, 0);
     if (m_metroOn && m_cover->metroBtn) {
@@ -1864,8 +1956,11 @@ void ExerciseHost::onNext() {
         break;
     case ExCoverKind::C711:
         if (m_mw) {
+            m_mw->settle711();
             m_mw->podShown = false;
             m_mw->answer711.clear();
+            m_mw->phase711 = 0;
+            m_mw->touched711 = false;
             m_mw->memIndex1 = -1;
             m_mw->block = false;
         }
@@ -1908,13 +2003,22 @@ void ExerciseHost::onNext() {
         }
         break;
     case ExCoverKind::C717:
+        settleFoundChecks717();
+        m_hintShown = false;
+        if (c->showp) {
+            c->showp->setImagePath(ExAssets::sysImage(QStringLiteral("showp.png")));
+        }
+        clearFoundChecks717();
         ++m_ex;
         if (m_ex == 10) {
             m_ex = 1;
         }
         break;
     case ExCoverKind::C715:
-        // _715.next: новый пример с теми же combo, currentEx не крутится
+        // _715.next: новый пример; незавершённый ввод → неверно
+        if (m_mp) {
+            m_mp->reset715Problem();
+        }
         break;
     default:
         ++m_ex;
@@ -1930,8 +2034,17 @@ void ExerciseHost::onAgain() {
         // _112.bagain_Click: dSay и ответы сбрасываются, картинки остаются
         m_mp->dSay.clear();
         m_mp->rebuild(false);
-    } else if ((m_rt.coverKind == ExCoverKind::C713 || m_rt.coverKind == ExCoverKind::C714
-                || m_rt.coverKind == ExCoverKind::C715) && m_mp) {
+    } else if (m_rt.coverKind == ExCoverKind::C711 && m_mw) {
+        // Покажите → Подпишите на той же паре; повтор в Подпишите — сброс фазы
+        m_mw->again711();
+        if (m_cover->showp) {
+            m_cover->showp->setImagePath(ExAssets::sysImage(QStringLiteral("showp.png")));
+        }
+        attachEngineToWindows();
+    } else if ((m_rt.coverKind == ExCoverKind::C713 || m_rt.coverKind == ExCoverKind::C714) && m_mp) {
+        applyParams(true);
+    } else if (m_rt.coverKind == ExCoverKind::C715 && m_mp) {
+        m_mp->reset715Problem();
         applyParams(true);
     } else {
         if (m_rt.coverKind == ExCoverKind::C225) {
@@ -2045,6 +2158,79 @@ void ExerciseHost::onShowp() {
     default:
         break;
     }
+}
+
+void ExerciseHost::syncFoundChecks717() {
+    CoverPanel *c = m_cover;
+    if (!c || m_rt.coverKind != ExCoverKind::C717) {
+        return;
+    }
+    const int level = qBound(1, c->combo1 ? c->combo1->currentText().toInt() : 1, 3);
+    const QStringList lines =
+        ExAssets::readLines(ExAssets::exnPath(QStringLiteral("7.1.7/data%1.txt").arg(level)));
+    const int ex = qBound(1, m_ex, lines.isEmpty() ? 1 : lines.size());
+    QStringList parts;
+    if (!lines.isEmpty()) {
+        parts = lines.at(ex - 1).split(QLatin1Char(';'));
+    }
+    // parts[0] = «1.1»; далее названия предметов
+    for (int i = 0; i < 5; ++i) {
+        QCheckBox *cb = c->foundChecks[i];
+        if (!cb) {
+            continue;
+        }
+        const int partIdx = i + 1;
+        if (partIdx < parts.size() && !parts.at(partIdx).trimmed().isEmpty()) {
+            cb->setText(parts.at(partIdx).trimmed());
+            cb->show();
+            cb->adjustSize();
+        } else {
+            cb->setText(QString());
+            cb->setChecked(false);
+            cb->hide();
+        }
+    }
+    if (c->foundChecks[5]) {
+        c->foundChecks[5]->setText(QStringLiteral("Ничего"));
+        c->foundChecks[5]->show();
+    }
+}
+
+void ExerciseHost::clearFoundChecks717() {
+    CoverPanel *c = m_cover;
+    if (!c) {
+        return;
+    }
+    for (int i = 0; i < 6; ++i) {
+        if (c->foundChecks[i]) {
+            c->foundChecks[i]->setChecked(false);
+        }
+    }
+}
+
+void ExerciseHost::settleFoundChecks717() {
+    CoverPanel *c = m_cover;
+    if (!c || m_rt.coverKind != ExCoverKind::C717) {
+        return;
+    }
+    bool any = false;
+    int found = 0;
+    for (int i = 0; i < 5; ++i) {
+        if (c->foundChecks[i] && c->foundChecks[i]->isVisible() && c->foundChecks[i]->isChecked()) {
+            any = true;
+            ++found;
+        }
+    }
+    if (c->foundChecks[5] && c->foundChecks[5]->isChecked()) {
+        any = true;
+    }
+    if (!any) {
+        return; // пропуск задания без отметок
+    }
+    const int level = qBound(1, c->combo1 ? c->combo1->currentText().toInt() : 1, 3);
+    m_ecounter += level + 2; // ур.1 → +3, ур.2 → +4, ур.3 → +5
+    m_ecorrect += found;
+    updateCounters();
 }
 
 void ExerciseHost::onResult(bool wrong) {

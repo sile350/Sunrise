@@ -93,6 +93,9 @@ private:
     void applyParams(bool fresh);
     void syncDoctorLabels();
     void syncManCoverButtons();
+    void syncFoundChecks717();
+    void settleFoundChecks717(); // зачёт «Найденные предметы» при Next/Stop
+    void clearFoundChecks717();
     void rebuild523();
     void attachEngineToWindows();
     void setRunning(bool running);

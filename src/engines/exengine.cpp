@@ -426,7 +426,7 @@ void ExCanvas::paintEvent(QPaintEvent *) {
             p.fillRect(r, QColor(255, 0, 0, 125));
         }
         if (sp.border) {
-            QPen pen(QColor(0, 102, 255), 8);
+            QPen pen(sp.borderColor.isValid() ? sp.borderColor : QColor(0, 102, 255), 8);
             p.setPen(pen);
             p.setBrush(Qt::NoBrush);
             p.drawRect(r.adjusted(3, 3, -3, -3));
