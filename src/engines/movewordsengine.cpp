@@ -1234,7 +1234,7 @@ QString MovewordsEngine::strip711Label(QString s) {
     return s;
 }
 
-// 7.1.1: две контурные картинки; фаза 0=Покажите → «Начать заново» → фаза 1=Подпишите (перемещение подписей).
+// 7.1.1: две контурные картинки; фаза 0=Покажите → «Начать заново» → фаза 1=Подпишите.
 void MovewordsEngine::build711() {
     QDir dir(ExAssets::exnPath(runtime));
     QStringList pngs = dir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
@@ -1282,50 +1282,63 @@ void MovewordsEngine::build711() {
     sprites[pA].x = left;
     sprites[pB].x = left + sprites[pA].w + gap;
 
-    // Подписи у специалиста — по горизонтали над каждой картинкой
-    const int dt1 = addText(label1, 0, 0, 26, Qt::black, k1 + QStringLiteral("_doc"), false, 100);
-    const int dt2 = addText(label2, 0, 0, 26, Qt::black, k2 + QStringLiteral("_doc"), false, 100);
-    sprites[dt1].doctorOnly = true;
-    sprites[dt2].doctorOnly = true;
-    sprites[dt1].x = sprites[pA].x + (sprites[pA].w - sprites[dt1].w) / 2;
-    sprites[dt2].x = sprites[pB].x + (sprites[pB].w - sprites[dt2].w) / 2;
-    sprites[dt1].y = qMax(20, sprites[pA].y - sprites[dt1].h - 18);
-    sprites[dt2].y = qMax(20, sprites[pB].y - sprites[dt2].h - 18);
+    if (!signMode) {
+        // Покажите: подписи у специалиста над картинками
+        const int dt1 = addText(label1, 0, 0, 26, Qt::black, k1 + QStringLiteral("_doc"), false, 100);
+        const int dt2 = addText(label2, 0, 0, 26, Qt::black, k2 + QStringLiteral("_doc"), false, 100);
+        sprites[dt1].doctorOnly = true;
+        sprites[dt2].doctorOnly = true;
+        sprites[dt1].x = sprites[pA].x + (sprites[pA].w - sprites[dt1].w) / 2;
+        sprites[dt2].x = sprites[pB].x + (sprites[pB].w - sprites[dt2].w) / 2;
+        sprites[dt1].y = qMax(20, sprites[pA].y - sprites[dt1].h - 18);
+        sprites[dt2].y = qMax(20, sprites[pB].y - sprites[dt2].h - 18);
+    }
 
-    // Подписи внизу по центру на обоих экранах (в Покажите — неактивны)
+    // Подписи внизу — на обоих экранах; в Подпишите активны (клик), без перетаскивания
     const QColor labelColor = signMode ? QColor(Qt::black) : QColor(160, 160, 160);
     const int pt1 = addText(label1, 0, 720, 28, labelColor, k1, false, 100);
     const int pt2 = addText(label2, 0, 790, 28, labelColor, k2, false, 100);
     sprites[pt1].x = (1920 - sprites[pt1].w) / 2;
     sprites[pt2].x = (1920 - sprites[pt2].w) / 2;
+    sprites[pt1].movable = false;
+    sprites[pt2].movable = false;
 
-    // Выделение врача — пунктир только у специалиста; пациента — синяя рамка (border)
-    if (!answer711.isEmpty()) {
-        for (int i : {pA, pB}) {
-            if (sprites[i].name == answer711) {
-                sprites[i].dborder = true;
+    // Выделение: в Подпишите — синяя рамка на обоих экранах (answer711);
+    // в Покажите — пунктир у врача + рамка выбора пациента
+    if (signMode) {
+        if (!answer711.isEmpty()) {
+            for (int i : {pA, pB}) {
+                if (sprites[i].name == answer711) {
+                    sprites[i].border = true;
+                }
             }
         }
-    }
-    // Восстановить выбор пациента после rebuild (индексы картинок стабильны: pA, pB)
-    if (memIndex1 == pA || memIndex1 == pB) {
-        sprites[memIndex1].border = true;
-    }
-    // Подписи в фазе «Подпишите» можно перетаскивать
-    if (signMode) {
-        sprites[pt1].movable = true;
-        sprites[pt2].movable = true;
+    } else {
+        if (!answer711.isEmpty()) {
+            for (int i : {pA, pB}) {
+                if (sprites[i].name == answer711) {
+                    sprites[i].dborder = true;
+                }
+            }
+        }
+        if (memIndex1 == pA || memIndex1 == pB) {
+            sprites[memIndex1].border = true;
+        }
     }
 
     snapshotHome();
 
-    // Готово — в обеих фазах (Покажите и Подпишите)
     addDoneButton(1550 + 35, 600 + 85 + 65);
     sprites.last().patientOnly = true;
 }
 
 void MovewordsEngine::setPod711(bool filled) {
-    podShown = filled;
+    if (filled) {
+        fillPods711();
+        emit changed();
+        return;
+    }
+    podShown = false;
     rebuild(false);
 }
 
@@ -1738,13 +1751,13 @@ void MovewordsEngine::pressDone() {
             }
             const bool ok = sprites[memIndex1].name == answer711;
             sprites[memIndex1].border = false;
+            sprites[memIndex1].dborder = false;
             sprites[memIndex1].green = ok;
             sprites[memIndex1].red = !ok;
             finishDone(!ok);
             return;
         }
-        // Подпишите: обе подписи должны стоять под своими картинками.
-        fillPods711();
+        // Подпишите: обе подписи под своими картинками → контуры становятся предметными
         QVector<int> pics;
         QVector<int> labels;
         for (int i = 0; i < sprites.size(); ++i) {
@@ -1756,6 +1769,24 @@ void MovewordsEngine::pressDone() {
             }
         }
         if (pics.size() < 2 || labels.size() < 2) {
+            return;
+        }
+        // Обе картинки должны быть подписаны (подпись под каждой)
+        bool bothPlaced = true;
+        for (int pic : pics) {
+            bool has = false;
+            for (int lb : labels) {
+                if (labelUnderPic711(lb, pic)) {
+                    has = true;
+                    break;
+                }
+            }
+            if (!has) {
+                bothPlaced = false;
+                break;
+            }
+        }
+        if (!bothPlaced) {
             return;
         }
         bool ok = true;
@@ -1772,8 +1803,9 @@ void MovewordsEngine::pressDone() {
                 ok = false;
             }
         }
+        fillPods711();
         for (int pic : pics) {
-            sprites[pic].border = false;
+            sprites[pic].border = true; // рамки остаются и красятся
             sprites[pic].dborder = false;
             sprites[pic].green = ok;
             sprites[pic].red = !ok;
@@ -1781,11 +1813,6 @@ void MovewordsEngine::pressDone() {
         for (int lb : labels) {
             sprites[lb].green = ok;
             sprites[lb].red = !ok;
-            const int doc = indexByName(sprites[lb].name + QStringLiteral("_doc"));
-            if (doc >= 0) {
-                sprites[doc].green = ok;
-                sprites[doc].red = !ok;
-            }
         }
         finishDone(!ok);
     } else if (runtime == QLatin1String("7.2.1")) {
@@ -1870,8 +1897,8 @@ bool MovewordsEngine::releaseClick(int mv) {
             return true;
         }
     }
-    // 7.1.1: клик по картинке — выделение пациента (синяя рамка)
-    if (runtime == QLatin1String("7.1.1") && s.name.startsWith(QLatin1Char('p')) && !s.isText) {
+    // 7.1.1 Покажите: клик пациента по картинке — свой выбор (синяя рамка)
+    if (runtime == QLatin1String("7.1.1") && phase711 == 0 && s.name.startsWith(QLatin1Char('p')) && !s.isText) {
         const bool was = s.border;
         for (ExSprite &o : sprites) {
             if (o.name.startsWith(QLatin1Char('p')) && !o.isText) {
@@ -1888,7 +1915,7 @@ bool MovewordsEngine::releaseClick(int mv) {
         emit changed();
         return true;
     }
-    // 7.1.1 Подпишите: клик по подписи — поставить под выделенную картинку / вернуть.
+    // 7.1.1 Подпишите: прикосновение к подписи — под выделенную картинку / назад (без перетаскивания)
     if (runtime == QLatin1String("7.1.1") && phase711 == 1 && s.name != QLatin1String("done") && s.isText
         && !s.doctorOnly && !s.name.endsWith(QLatin1String("_doc"))) {
         placeLabel711(mv);
@@ -2265,23 +2292,45 @@ void MovewordsEngine::patientRelease(const QPoint &p) {
 
 void MovewordsEngine::doctorClick(const QPoint &p, Qt::MouseButton button) {
     if (runtime == QLatin1String("7.1.1")) {
-        // ЛКМ/ПКМ по картинке — эталон для пациента (пунктир только у врача)
-        if ((button != Qt::LeftButton && button != Qt::RightButton) || block) {
+        if (block) {
+            return;
+        }
+        // Подпишите — только ПКМ, рамка на обоих экранах; Покажите — ЛКМ/ПКМ, пунктир у врача
+        if (phase711 == 1) {
+            if (button != Qt::RightButton) {
+                return;
+            }
+        } else if (button != Qt::LeftButton && button != Qt::RightButton) {
             return;
         }
         const int i = topAt(p, false);
         if (i < 0 || !sprites[i].name.startsWith(QLatin1Char('p')) || sprites[i].isText) {
             return;
         }
-        const bool was = sprites[i].dborder;
-        for (ExSprite &o : sprites) {
-            o.dborder = false;
-        }
-        if (!was) {
-            sprites[i].dborder = true;
-            answer711 = sprites[i].name;
+        if (phase711 == 1) {
+            const bool was = sprites[i].border;
+            for (ExSprite &o : sprites) {
+                if (o.name.startsWith(QLatin1Char('p')) && !o.isText) {
+                    o.border = false;
+                }
+            }
+            if (!was) {
+                sprites[i].border = true;
+                answer711 = sprites[i].name;
+            } else {
+                answer711.clear();
+            }
         } else {
-            answer711.clear();
+            const bool was = sprites[i].dborder;
+            for (ExSprite &o : sprites) {
+                o.dborder = false;
+            }
+            if (!was) {
+                sprites[i].dborder = true;
+                answer711 = sprites[i].name;
+            } else {
+                answer711.clear();
+            }
         }
         touched711 = true;
         emit changed();
