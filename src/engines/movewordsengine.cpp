@@ -1484,7 +1484,7 @@ void MovewordsEngine::build721() {
     const int gap = 50;
     const int totalW = bw * 2 + gap;
     const int x0 = (1920 - totalW) / 2;
-    const int y0 = 80;
+    const int y0 = 160;
     addImage(dataPath(QStringLiteral("1.png")), x0, y0, QStringLiteral("border1"), scale);
     addImage(dataPath(QStringLiteral("2.png")), x0 + bw + gap, y0, QStringLiteral("border2"), scale);
     const QString n0 = (tmp[2].trimmed() == QLatin1String("1")) ? QStringLiteral("self") : QStringLiteral("other");

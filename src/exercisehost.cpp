@@ -980,8 +980,7 @@ void ExerciseHost::updateVisibility() {
             c->label4->setVisible(true);
         }
         if (c->combo2) {
-            const bool signMode = c->combo1 && c->combo1->currentText() == QLatin1String("x?y=z");
-            c->combo2->setEnabled(!signMode);
+            c->combo2->setEnabled(true); // в т.ч. при x?y=z — Однозначные/Двузначные
         }
         break;
     case ExCoverKind::C717:
@@ -2387,6 +2386,38 @@ bool ExerciseHost::buildProtocolRow(FormedRow *out) const {
         score = QString::number(v);
         r.maxScore = 5;
         r.firstColumn = QStringLiteral("Уров. сложн.");
+        r.hasMaxRow = true;
+        r.resultIsCopy = true;
+        r.result = nb2;
+        resultFromScore = false;
+        row.first = ExProtocol::escape(combo1);
+    } else if (u == QLatin1String("6.1.2") || u == QLatin1String("6.1.3") || u == QLatin1String("7.1.3")
+               || u == QLatin1String("7.1.4") || u == QLatin1String("7.1.5") || u == QLatin1String("7.1.8")
+               || u == QLatin1String("7.2.1")) {
+        score = bands(bandsMinus);
+        out->forceNew = true;
+    } else if (u == QLatin1String("7.1.1")) {
+        score = bands(bandsMinus);
+        if (checked && radio > 0) {
+            score = QString::number(radio);
+        }
+        out->forceNew = true;
+    } else if (u == QLatin1String("6.1.4")) {
+        score = blsAbove(0);
+        out->forceNew = true;
+    } else if (u == QLatin1String("7.1.2") || u == QLatin1String("7.1.9")) {
+        score = blsAbove(-5);
+        out->forceNew = true;
+    } else if (u == QLatin1String("7.1.7")) {
+        int v = bands(bandsMinus).toInt();
+        if (combo1 == QLatin1String("2")) {
+            v += 1;
+        } else if (combo1 == QLatin1String("3")) {
+            v += 2;
+        }
+        score = QString::number(v);
+        r.maxScore = 5;
+        r.firstColumn = QStringLiteral("Уровень");
         r.hasMaxRow = true;
         r.resultIsCopy = true;
         r.result = nb2;

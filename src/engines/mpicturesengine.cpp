@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QPainter>
 #include <QRandomGenerator>
 #include <QSet>
 #include <QTimer>
@@ -881,6 +882,7 @@ void MPicturesEngine::build714() {
         }
     };
     loadGrid(QString::number(level) + QStringLiteral("o"), QString::number(level), 12);
+    yCursor += 48; // отступ между первым и вторым блоком соответствия
     loadGrid(QString::number(level) + QStringLiteral("os"), QString::number(level) + QStringLiteral("s"), 12);
 }
 
@@ -972,6 +974,23 @@ void MPicturesEngine::layout715() {
     const QString titleText = signMode ? QStringLiteral("Введите отсутствующий математический знак")
                                        : QStringLiteral("Введите правильный ответ");
 
+    // Рамка ответа: крупнее, только левая и правая границы (без верха/низа)
+    auto makeEnterFrame = [](int w, int h) {
+        QPixmap pm(w, h);
+        pm.fill(Qt::transparent);
+        QPainter gp(&pm);
+        gp.setRenderHint(QPainter::Antialiasing, false);
+        const QPen pen(Qt::black, 4);
+        gp.setPen(pen);
+        gp.drawLine(1, 0, 1, h - 1);
+        gp.drawLine(w - 2, 0, w - 2, h - 1);
+        gp.end();
+        return pm;
+    };
+    const int enterW = signMode ? 120 : 200;
+    const int enterH = 90;
+    const QPixmap enterPm = makeEnterFrame(enterW, enterH);
+
     const int title = addSprite();
     sprites[title].setText(titleText, 28, Qt::black);
     sprites[title].setCenterX(1920);
@@ -998,8 +1017,10 @@ void MPicturesEngine::layout715() {
     sprites[docCap].name = QStringLiteral("docCap");
 
     const int docBox = addSprite();
-    sprites[docBox].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/enter.png")), 45);
-    sprites[docBox].y = 410;
+    sprites[docBox].pix = enterPm;
+    sprites[docBox].w = enterW;
+    sprites[docBox].h = enterH;
+    sprites[docBox].y = 400;
     sprites[docBox].doctorOnly = true;
     sprites[docBox].name = QStringLiteral("docEnter");
 
@@ -1007,19 +1028,23 @@ void MPicturesEngine::layout715() {
     sprites[docBox].x = sprites[docCap].x + sprites[docCap].w + 24;
 
     // ---- Экран пациента: пример с полем «q» ----
+    const int patY = 280;
     int px = 0;
     QVector<int> patParts;
     for (QChar ch : m_mathTemplate) {
         const int i = addSprite();
         if (ch == QLatin1Char('q')) {
-            sprites[i].setImage(ExAssets::exnPath(QStringLiteral("7.1.5/enter.png")), 45);
+            sprites[i].pix = enterPm;
+            sprites[i].w = enterW;
+            sprites[i].h = enterH;
             sprites[i].name = QStringLiteral("enter");
+            sprites[i].y = patY;
         } else {
             sprites[i].setText(QString(ch), 40, Qt::black);
             sprites[i].name = QStringLiteral("patTok");
+            sprites[i].y = patY + (enterH - sprites[i].h) / 2;
         }
         sprites[i].patientOnly = true;
-        sprites[i].y = 300;
         patParts.append(i);
         px += sprites[i].w;
     }
@@ -1027,7 +1052,7 @@ void MPicturesEngine::layout715() {
     sprites[clean].setText(QStringLiteral("Очистить поле"), 22, Qt::black);
     sprites[clean].patientOnly = true;
     sprites[clean].name = QStringLiteral("clean");
-    sprites[clean].y = 330;
+    sprites[clean].y = patY + (enterH - sprites[clean].h) / 2;
     const int rowW = px + 50 + sprites[clean].w;
     int x0 = (1920 - rowW) / 2;
     for (int i : patParts) {
@@ -1309,6 +1334,9 @@ void MPicturesEngine::build718() {
     sprites[bright].y = yC + (clockSz - sprites[bright].h) / 2;
     sprites[bright].name = QStringLiteral("bright");
     sprites[bright].patientOnly = true;
+
+    // Образец правее на ширину кнопки поворота (чтобы не пересекался с bright)
+    sprites[sample].x = xR + sprites[bright].w;
 
     // Часовая / Минутная под левыми часами
     const int bmin = addSprite();
