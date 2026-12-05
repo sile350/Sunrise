@@ -1083,10 +1083,23 @@ void MovewordsEngine::build612() {
     }
     const QString stem = QFileInfo(pngs[currentEx - 1]).completeBaseName();
     const QString path1 = dataPath(stem + QStringLiteral(".png"));
+    // Парный «… 2.png» — без учёта регистра (Вилка/вилка)
     QString path2 = path1;
-    if (path2.endsWith(QStringLiteral("1.png"))) {
-        path2.chop(5);
-        path2 += QStringLiteral("2.png");
+    if (path1.endsWith(QStringLiteral("1.png"), Qt::CaseInsensitive)) {
+        const QString want = QFileInfo(path1).fileName();
+        QString stem2 = want;
+        stem2.chop(5);
+        stem2 += QStringLiteral("2.png");
+        path2.clear();
+        for (const QString &f : pngs) {
+            if (QString::compare(f, stem2, Qt::CaseInsensitive) == 0) {
+                path2 = dataPath(f);
+                break;
+            }
+        }
+        if (path2.isEmpty()) {
+            path2 = dataPath(stem2);
+        }
     }
     const int key = currentEx + 1;
     const QPoint off = carray.value(key);
@@ -1101,7 +1114,8 @@ void MovewordsEngine::build612() {
 
     const int i0 = addImage(path1, toScene(docX0), toScene(docY0), QStringLiteral("base"), 100);
     const int i1 = addImage(path2, toScene(docX1), toScene(docY1), QStringLiteral("second"), 100);
-    sprites[i1].opacity = 100.0 / 255.0;
+    // До оценки — полупрозрачная дорисовка у врача; после showAll — непрозрачная на обоих экранах
+    sprites[i1].opacity = showAll ? 1.0 : (100.0 / 255.0);
     if (!showAll) {
         sprites[i1].doctorOnly = true;
     }
@@ -1499,25 +1513,36 @@ void MovewordsEngine::build721() {
         return;
     }
     const int scale = 100;
-    const int fontSz = 40;
-    const int bw = 700 * scale / 100;
-    const int bh = 300 * scale / 100;
-    const int gap = 50;
+    const int fontSz = 36;
+    // Рамки шире и с большим зазором — длинные фразы («Натираю увлажняющим кремом») с запасом
+    const int bw = 820;
+    const int bh = 320;
+    const int gap = 100;
     const int totalW = bw * 2 + gap;
     const int x0 = (1920 - totalW) / 2;
-    const int y0 = 160;
-    addImage(dataPath(QStringLiteral("1.png")), x0, y0, QStringLiteral("border1"), scale);
-    addImage(dataPath(QStringLiteral("2.png")), x0 + bw + gap, y0, QStringLiteral("border2"), scale);
+    const int y0 = 140;
+    const int b1 = addImage(dataPath(QStringLiteral("1.png")), x0, y0, QStringLiteral("border1"), scale);
+    sprites[b1].w = bw;
+    sprites[b1].h = bh;
+    if (!sprites[b1].pix.isNull()) {
+        sprites[b1].pix = sprites[b1].pix.scaled(bw, bh, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    const int b2 = addImage(dataPath(QStringLiteral("2.png")), x0 + bw + gap, y0, QStringLiteral("border2"), scale);
+    sprites[b2].w = bw;
+    sprites[b2].h = bh;
+    if (!sprites[b2].pix.isNull()) {
+        sprites[b2].pix = sprites[b2].pix.scaled(bw, bh, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
     const QString n0 = (tmp[2].trimmed() == QLatin1String("1")) ? QStringLiteral("self") : QStringLiteral("other");
     const QString n1 = (tmp[2].trimmed() == QLatin1String("2")) ? QStringLiteral("self") : QStringLiteral("other");
-    const int phraseY1 = y0 + bh + 50;
-    const int phraseY2 = phraseY1 + 90;
+    const int phraseY1 = y0 + bh + 40;
+    const int phraseY2 = phraseY1 + 80;
     const int w0 = addText(tmp[0].trimmed(), 0, phraseY1, fontSz, Qt::black, n0, true, scale);
     sprites[w0].setCenterX(1920);
     const int w1 = addText(tmp[1].trimmed(), 0, phraseY2, fontSz, Qt::black, n1, true, scale);
     sprites[w1].setCenterX(1920);
     snapshotHome();
-    addDoneButton(1580, 900);
+    addDoneButton(1580, 800); // выше на ~100px, чтобы не выходила за низ
     sprites.last().patientOnly = true;
 }
 
@@ -1741,7 +1766,10 @@ void MovewordsEngine::pressDone() {
             sprites[idx].red = !ok;
             return !ok;
         };
-        wrong = mark(memIndex1) || mark(memIndex2);
+        // Оба ряда красим всегда (не short-circuit ||)
+        const bool w1 = mark(memIndex1);
+        const bool w2 = mark(memIndex2);
+        wrong = w1 || w2;
         finishDone(wrong);
     } else if (runtime == QLatin1String("7.1.1")) {
         if (phase711 == 0) {

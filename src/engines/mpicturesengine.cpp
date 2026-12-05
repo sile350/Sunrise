@@ -107,7 +107,7 @@ void MPicturesEngine::rebuild(bool newPicks) {
         build717();
     } else if (runtime == QLatin1String("7.1.8")) {
         if (newPicks) {
-            m_clockHand = QStringLiteral("min");
+            m_clockHand = QStringLiteral("hour");
         }
         build718();
     } else if (runtime == QLatin1String("7.1.9")) {
@@ -774,10 +774,29 @@ void MPicturesEngine::build713() {
     const int level = qBound(1, currentEx, 3);
     QDir dir(ExAssets::exnPath(QStringLiteral("7.1.3/%1").arg(level)));
     QStringList files = dir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
+    auto copyPathFor = [&](const QString &stem) -> QString {
+        const QString exact = dir.absoluteFilePath(stem + QStringLiteral(" копия.png"));
+        if (QFileInfo::exists(exact)) {
+            return exact;
+        }
+        // «9.1 копия 2.png» и подобные
+        const QString prefix = stem + QStringLiteral(" копия");
+        for (const QString &f : files) {
+            if (f.startsWith(prefix)) {
+                return dir.absoluteFilePath(f);
+            }
+        }
+        return {};
+    };
     QStringList stems;
     for (const QString &f : files) {
-        if (!f.contains(QStringLiteral("копия"))) {
-            stems.append(QFileInfo(f).completeBaseName());
+        if (f.contains(QStringLiteral("копия"))) {
+            continue;
+        }
+        const QString stem = QFileInfo(f).completeBaseName();
+        // Только те, у кого есть «копия» — иначе при выборе пара «пропадёт»
+        if (!copyPathFor(stem).isEmpty()) {
+            stems.append(stem);
         }
     }
     if (stems.size() < 16) {
@@ -1192,10 +1211,9 @@ void MPicturesEngine::settle715() {
 }
 
 void MPicturesEngine::reset715Problem() {
+    // То же задание: не очищаем template/answer — только ввод и блок
     settle715();
     m_mathInput.clear();
-    m_mathAnswer.clear();
-    m_mathTemplate.clear();
     m_mathRevealed = false;
     block = false;
 }
@@ -1254,7 +1272,7 @@ void MPicturesEngine::build718() {
         return;
     }
     m_clockAnswer = lines.at(ex - 1).trimmed();
-    m_clockHand = QStringLiteral("min");
+    m_clockHand = QStringLiteral("hour"); // по умолчанию часовая
     const QString base = QStringLiteral("7.1.8/");
     const int S = 80; // smaller пациента
     auto sc = [S](int v) { return v * S / 100; };
@@ -1326,22 +1344,22 @@ void MPicturesEngine::build718() {
     // Образец правее на ширину кнопки поворота (чтобы не пересекался с bright)
     sprites[sample].x = xR + sprites[bright].w;
 
-    // Часовая / Минутная под левыми часами
-    const int bmin = addSprite();
-    sprites[bmin].setImage(ExAssets::exnPath(base + QStringLiteral("mon.png")), 100);
-    sprites[bmin].name = QStringLiteral("bmin");
-    sprites[bmin].patientOnly = true;
-
+    // Часовая слева (выбрана), минутная справа
     const int bhour = addSprite();
-    sprites[bhour].setImage(ExAssets::exnPath(base + QStringLiteral("hoff.png")), 100);
+    sprites[bhour].setImage(ExAssets::exnPath(base + QStringLiteral("hon.png")), 100);
     sprites[bhour].name = QStringLiteral("bhour");
     sprites[bhour].patientOnly = true;
 
-    const int togglesW = sprites[bmin].w + sprites[bhour].w;
-    sprites[bmin].x = xL + (clockSz - togglesW) / 2;
-    sprites[bmin].y = yC + clockSz + 24;
-    sprites[bhour].x = sprites[bmin].x + sprites[bmin].w;
-    sprites[bhour].y = sprites[bmin].y;
+    const int bmin = addSprite();
+    sprites[bmin].setImage(ExAssets::exnPath(base + QStringLiteral("moff.png")), 100);
+    sprites[bmin].name = QStringLiteral("bmin");
+    sprites[bmin].patientOnly = true;
+
+    const int togglesW = sprites[bhour].w + sprites[bmin].w;
+    sprites[bhour].x = xL + (clockSz - togglesW) / 2;
+    sprites[bhour].y = yC + clockSz + 24;
+    sprites[bmin].x = sprites[bhour].x + sprites[bhour].w;
+    sprites[bmin].y = sprites[bhour].y;
 
     addDoneButton(1540, 835);
     sprites.last().patientOnly = true;
@@ -1600,14 +1618,43 @@ void MPicturesEngine::patientRelease(const QPoint &p) {
             emit changed();
             return;
         }
-        // Совпадение: заменить на «… копия.png»
+        // Совпадение: заменить на «… копия*.png» (если файл есть)
         const int level = qBound(1, currentEx, 3);
-        const QString dir = ExAssets::exnPath(QStringLiteral("7.1.3/%1/").arg(level));
-        a.setImage(dir + a.name + QStringLiteral(" копия.png"), 100);
-        s.setImage(dir + s.name + QStringLiteral(" копия.png"), 100);
-        a.border = false;
-        a.name = QStringLiteral("ok");
-        s.name = QStringLiteral("ok");
+        QDir levelDir(ExAssets::exnPath(QStringLiteral("7.1.3/%1").arg(level)));
+        const QStringList levelFiles =
+            levelDir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
+        auto findCopy = [&](const QString &stem) -> QString {
+            const QString exact = levelDir.absoluteFilePath(stem + QStringLiteral(" копия.png"));
+            if (QFileInfo::exists(exact)) {
+                return exact;
+            }
+            const QString prefix = stem + QStringLiteral(" копия");
+            for (const QString &f : levelFiles) {
+                if (f.startsWith(prefix)) {
+                    return levelDir.absoluteFilePath(f);
+                }
+            }
+            return {};
+        };
+        auto applyCopy = [&](ExSprite &sp) {
+            const QString copyPath = findCopy(sp.name);
+            if (!copyPath.isEmpty()) {
+                const int ox = sp.x;
+                const int oy = sp.y;
+                const int ow = sp.w;
+                const int oh = sp.h;
+                sp.setImage(copyPath, 100);
+                if (!sp.pix.isNull()) {
+                    sp.x = ox + (ow - sp.w) / 2;
+                    sp.y = oy + (oh - sp.h) / 2;
+                }
+            }
+            sp.border = false;
+            sp.green = true;
+            sp.name = QStringLiteral("ok");
+        };
+        applyCopy(a);
+        applyCopy(s);
         m_pairSel = -1;
         ExAssets::playCorrect();
         emit resultRecorded(false);

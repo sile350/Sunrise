@@ -104,7 +104,7 @@ private:
     QString m_mathTemplate; // 7.1.5: шаблон с «q» на месте ответа (5+2=q / 5q3=8)
     bool m_mathRevealed = false; // после Готово — скрыть клавиатуру/очистить
     QString m_clockAnswer;
-    QString m_clockHand = QStringLiteral("min");
+    QString m_clockHand = QStringLiteral("hour");
     QTimer m_clockTimer;
     bool m_clockStepRight = true;
 };

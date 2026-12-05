@@ -184,29 +184,33 @@ QString summaryTable(const Entry &e) {
 
 QString processTable(const Record &r) {
     const bool four = processColumns(r) == 4;
+    // «Уровень» — узкая колонка под слово; остальное в «Характер деятельности»
+    const int firstW = (four && r.firstColumn == QLatin1String("Уровень")) ? 72 : kFirst;
+    const int orW = four ? (kTableWidth - firstW - kHelp4 - kScore) : kOr3;
+    const int helpW = four ? kHelp4 : kHelp3;
     QString h = kViewTable;
     const QString head = QStringLiteral("<td width='%1' align='center'><b>%2</b></td>");
     h += QStringLiteral("<tr>");
     if (four) {
-        h += head.arg(kFirst).arg(escape(r.firstColumn));
+        h += head.arg(firstW).arg(escape(r.firstColumn));
     }
-    h += head.arg(four ? kOr4 : kOr3).arg(QStringLiteral("Характер деятельности"));
-    h += head.arg(four ? kHelp4 : kHelp3).arg(QStringLiteral("Виды помощи"));
+    h += head.arg(orW).arg(QStringLiteral("Характер деятельности"));
+    h += head.arg(helpW).arg(QStringLiteral("Виды помощи"));
     h += head.arg(kScore).arg(QStringLiteral("Бал."));
     h += QStringLiteral("</tr>");
     for (const Row &row : r.rows) {
         h += QStringLiteral("<tr>");
         if (four) {
-            h += QStringLiteral("<td width='%1' valign='top' align='center'>%2</td>").arg(kFirst).arg(row.first);
+            h += QStringLiteral("<td width='%1' valign='top' align='center'>%2</td>").arg(firstW).arg(row.first);
         }
         // «Характер деятельности» / «Виды помощи» — ввод слева (и при пустой ячейке).
         const QString orCell = row.orHtml.trimmed().isEmpty() ? QStringLiteral("&nbsp;") : row.orHtml;
         const QString hlpCell = row.hlpHtml.trimmed().isEmpty() ? QStringLiteral("&nbsp;") : row.hlpHtml;
         h += QStringLiteral("<td width='%1' valign='top' align='left'><div align='left'>%2</div></td>")
-                 .arg(four ? kOr4 : kOr3)
+                 .arg(orW)
                  .arg(orCell);
         h += QStringLiteral("<td width='%1' valign='top' align='left'><div align='left'>%2</div></td>")
-                 .arg(four ? kHelp4 : kHelp3)
+                 .arg(helpW)
                  .arg(hlpCell);
         h += QStringLiteral("<td width='%1' valign='top' align='center'>%2</td>").arg(kScore).arg(row.score);
         h += QStringLiteral("</tr>");

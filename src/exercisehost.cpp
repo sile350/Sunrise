@@ -17,6 +17,8 @@
 #include "repository.h"
 #include "scoringform.h"
 
+#include <algorithm>
+
 #include <QAbstractTextDocumentLayout>
 #include <QCheckBox>
 #include <QComboBox>
@@ -946,19 +948,17 @@ void ExerciseHost::updateVisibility() {
         vis(c->dincorrect, run && m_mw && !m_mw->showAll);
         break;
     case ExCoverKind::C613: {
-        // showp → hide + bagain; варианты на экране (p1=="show")
+        // Подсказка включается автоматически после «Неверно»; кнопки «Показать подсказку» нет
         const bool hints = m_mw && m_mw->p1 == QLatin1String("show");
-        vis(c->showp, run && !hints);
+        vis(c->showp, false);
         vis(c->bagain, run && hints);
-        if (c->bagain && c->showp) {
-            c->bagain->move(c->bagain->x(), c->showp->y());
-        }
         vis(c->dcorrect, run && !hints);
         vis(c->dincorrect, run && !hints);
         break;
     }
     case ExCoverKind::C614:
         vis(c->showp, run);
+        vis(c->nextz, !run); // при «Начать» скрыть «Следующее задание»
         break;
     case ExCoverKind::C711:
         vis(c->showp, true);
@@ -999,9 +999,10 @@ void ExerciseHost::updateVisibility() {
         }
         break;
     case ExCoverKind::C719:
-        vis(c->modePic, !run);
+        // Направление текста доступно и во время выполнения
+        vis(c->modePic, true);
         if (c->label1) {
-            c->label1->setVisible(!run);
+            c->label1->setVisible(true);
         }
         break;
     default:
@@ -1520,12 +1521,12 @@ void ExerciseHost::setRunning(bool running) {
         case ExCoverKind::C713:
         case ExCoverKind::C714:
         case ExCoverKind::C715:
-        case ExCoverKind::C717:
         case ExCoverKind::C718:
         case ExCoverKind::C719:
         case ExCoverKind::C721:
             resetProtocolToTemplate();
             break;
+        // C717: при повторном «Начать» протокол не очищаем — строки дописываются (макс. балл)
         case ExCoverKind::C312: // 24.6: слоги (data2); буквы (data1) — только счётчики
             if (m_rt.dataNumber == 2) {
                 resetProtocolToTemplate();
@@ -1647,8 +1648,11 @@ void ExerciseHost::onBegin() {
     } else if (m_rt.coverKind == ExCoverKind::C436 || m_rt.coverKind == ExCoverKind::C514
                || m_rt.coverKind == ExCoverKind::C515 || m_rt.coverKind == ExCoverKind::C521
                || m_rt.coverKind == ExCoverKind::C522 || m_rt.coverKind == ExCoverKind::C523
-               || m_rt.coverKind == ExCoverKind::C711) {
-        // 4.3.6 / 5.x / 7.1.1: при «Начать» пересобрать сцену (7.1.1 — с фазы Покажите).
+               || m_rt.coverKind == ExCoverKind::C711
+               || m_rt.coverKind == ExCoverKind::C613
+               || m_rt.coverKind == ExCoverKind::C713
+               || m_rt.coverKind == ExCoverKind::C714) {
+        // 4.3.6 / 5.x / 7.1.1 / 6.1.3 / 7.1.3-4: при «Начать» пересобрать сцену
         if (m_rt.coverKind == ExCoverKind::C711 && m_mw) {
             m_mw->phase711 = 0;
             m_mw->podShown = false;
@@ -1659,6 +1663,13 @@ void ExerciseHost::onBegin() {
             if (c->showp) {
                 c->showp->setImagePath(ExAssets::sysImage(QStringLiteral("showp.png")));
             }
+        }
+        if (m_rt.coverKind == ExCoverKind::C613 && m_mw) {
+            // Повторный «Начать»: без подсказки, сброс выбора; номер задания не трогаем
+            m_mw->p1.clear();
+            m_mw->memIndex1 = -1;
+            m_mw->memIndex2 = -1;
+            m_mw->block = false;
         }
         applyParams(true);
     } else if (m_rt.coverKind == ExCoverKind::C225 || m_rt.coverKind == ExCoverKind::C114 ||
@@ -2063,8 +2074,9 @@ void ExerciseHost::onAgain() {
     } else if ((m_rt.coverKind == ExCoverKind::C713 || m_rt.coverKind == ExCoverKind::C714) && m_mp) {
         applyParams(true);
     } else if (m_rt.coverKind == ExCoverKind::C715 && m_mp) {
+        // То же задание — не генерировать новый пример
         m_mp->reset715Problem();
-        applyParams(true);
+        applyParams(false);
     } else {
         if (m_rt.coverKind == ExCoverKind::C225) {
             // _225.bagain_Click: bob возвращается в exp.png, объяснение у пациента скрыто
@@ -2272,6 +2284,16 @@ void ExerciseHost::onDoctorMark(bool wrong) {
         updateVisibility();
         attachEngineToWindows();
     }
+    // 6.1.3: «Неверно» → автоматически режим с подсказкой (варианты ответов)
+    if (m_rt.coverKind == ExCoverKind::C613 && m_mw && wrong) {
+        m_mw->p1 = QStringLiteral("show");
+        m_mw->memIndex1 = -1;
+        m_mw->memIndex2 = -1;
+        m_mw->block = false;
+        applyParams(false);
+        updateVisibility();
+        attachEngineToWindows();
+    }
 }
 
 // ---------------- протокол ----------------
@@ -2423,6 +2445,29 @@ bool ExerciseHost::buildProtocolRow(FormedRow *out) const {
         }
     } else if (u == QLatin1String("6.1.4")) {
         score = blsAbove(0);
+        r.firstColumn = QStringLiteral("Предмет");
+        {
+            QString item = QStringLiteral("&nbsp;");
+            if (m_mw) {
+                QDir dir(ExAssets::exnPath(QStringLiteral("6.1.4")));
+                QStringList pngs = dir.entryList(QStringList() << QStringLiteral("*.png"), QDir::Files, QDir::Name);
+                pngs.erase(std::remove_if(pngs.begin(), pngs.end(),
+                                          [](const QString &n) {
+                                              return n == QLatin1String("hidep.png") || n == QLatin1String("showp.png");
+                                          }),
+                           pngs.end());
+                if (m_ex >= 1 && m_ex <= pngs.size()) {
+                    QString stem = QFileInfo(pngs[m_ex - 1]).completeBaseName();
+                    // «12. чашка» → «чашка»
+                    const int dot = stem.indexOf(QLatin1Char('.'));
+                    if (dot >= 0) {
+                        stem = stem.mid(dot + 1).trimmed();
+                    }
+                    item = ExProtocol::escape(stem);
+                }
+            }
+            row.first = item;
+        }
     } else if (u == QLatin1String("7.1.2") || u == QLatin1String("7.1.9")) {
         score = blsAbove(-5);
     } else if (u == QLatin1String("7.1.7")) {
