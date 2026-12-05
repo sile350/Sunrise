@@ -2458,10 +2458,13 @@ bool ExerciseHost::buildProtocolRow(FormedRow *out) const {
                            pngs.end());
                 if (m_ex >= 1 && m_ex <= pngs.size()) {
                     QString stem = QFileInfo(pngs[m_ex - 1]).completeBaseName();
-                    // «12. чашка» → «чашка»
+                    // «12. чашка» → «Чашка»
                     const int dot = stem.indexOf(QLatin1Char('.'));
                     if (dot >= 0) {
                         stem = stem.mid(dot + 1).trimmed();
+                    }
+                    if (!stem.isEmpty()) {
+                        stem[0] = stem[0].toUpper();
                     }
                     item = ExProtocol::escape(stem);
                 }

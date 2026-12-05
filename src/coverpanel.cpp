@@ -542,10 +542,11 @@ void CoverPanel::buildFor(ExCoverKind kind) {
     case ExCoverKind::C613:
         // _613: назначение предметов — + showp/bagain
         // Верно/Неверно на высоту кнопки (34) выше исходных Top=128
+        // «Начать заново» выше на 2 высоты кнопки (again.png h=34 → −68)
         begin(11, 3);
         next(762, 3);
         showp = makeButton(QStringLiteral("showp.png"), 762, 62);
-        again(762, 118);
+        again(762, 50);
         addCounters(303, 64, 519, 64, false);
         rightWrong(288, 94, 531, 94);
         dcorrect->hide();
