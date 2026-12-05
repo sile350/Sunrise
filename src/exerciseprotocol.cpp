@@ -185,7 +185,7 @@ QString summaryTable(const Entry &e) {
 QString processTable(const Record &r) {
     const bool four = processColumns(r) == 4;
     // «Уровень» — узкая колонка под слово; остальное в «Характер деятельности»
-    const int firstW = (four && r.firstColumn == QLatin1String("Уровень")) ? 58 : kFirst;
+    const int firstW = (four && r.firstColumn == QLatin1String("Уровень")) ? 48 : kFirst;
     const int orW = four ? (kTableWidth - firstW - kHelp4 - kScore) : kOr3;
     const int helpW = four ? kHelp4 : kHelp3;
     QString h = kViewTable;
