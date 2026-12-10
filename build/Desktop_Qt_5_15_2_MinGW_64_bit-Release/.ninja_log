@@ -111,3 +111,10 @@
 1669	14974	8185422324000726	CMakeFiles/sunrise.dir/src/exercisehost.cpp.obj	6be6e813d233d1c2
 1667	20413	8185422323981221	CMakeFiles/sunrise.dir/src/sunrisewindow.cpp.obj	3c51073880c5176f
 20413	26207	8185422511431744	sunrise.exe	a9fa24329d7db518
+125	471	8185710060579871	sunrise_autogen/timestamp	8f2c77479716071e
+125	471	8185710060579871	sunrise_autogen/mocs_compilation.cpp	8f2c77479716071e
+125	471	8185710060579871	D:/projects/DokitLab/sunrise/build/Desktop_Qt_5_15_2_MinGW_64_bit-Release/sunrise_autogen/timestamp	8f2c77479716071e
+125	471	8185710060579871	D:/projects/DokitLab/sunrise/build/Desktop_Qt_5_15_2_MinGW_64_bit-Release/sunrise_autogen/mocs_compilation.cpp	8f2c77479716071e
+474	5123	8185710064065940	CMakeFiles/sunrise.dir/src/repository.cpp.obj	5a5fed4ff1c13f9f
+472	7252	8185710064046434	CMakeFiles/sunrise.dir/src/exercisehost.cpp.obj	6be6e813d233d1c2
+7252	12546	8185710131847320	sunrise.exe	a9fa24329d7db518

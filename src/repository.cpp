@@ -569,7 +569,7 @@ QList<ExProtocol::Entry> Repository::loadPatientProtocolEntries(const QString &p
         e.uprid = p.uprid;
         e.record = ExProtocol::parseStoredBody(p.body);
         if (p.uprid == QLatin1String("7.1.7")) {
-            e.record.firstColWidth = 58;
+            e.record.firstColWidth = 66;
         }
         e.withProcess = withProcess;
         const QString group = p.uprid + QLatin1Char('|') + header;
