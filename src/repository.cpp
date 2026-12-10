@@ -568,6 +568,9 @@ QList<ExProtocol::Entry> Repository::loadPatientProtocolEntries(const QString &p
         e.id = p.id;
         e.uprid = p.uprid;
         e.record = ExProtocol::parseStoredBody(p.body);
+        if (p.uprid == QLatin1String("7.1.7")) {
+            e.record.firstColWidth = 58;
+        }
         e.withProcess = withProcess;
         const QString group = p.uprid + QLatin1Char('|') + header;
         if (group != lastGroup) {

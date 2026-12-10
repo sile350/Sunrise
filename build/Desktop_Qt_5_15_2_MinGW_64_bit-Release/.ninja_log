@@ -97,3 +97,17 @@
 76	328	8185406983210077	D:/projects/DokitLab/sunrise/build/Desktop_Qt_5_15_2_MinGW_64_bit-Release/sunrise_autogen/mocs_compilation.cpp	8f2c77479716071e
 328	4719	8185406985719079	CMakeFiles/sunrise.dir/src/exerciseprotocol.cpp.obj	64da9cf5f40d6fb6
 4719	10719	8185407029626976	sunrise.exe	a9fa24329d7db518
+103	1661	8185422322994970	sunrise_autogen/timestamp	8f2c77479716071e
+103	1661	8185422322994970	sunrise_autogen/mocs_compilation.cpp	8f2c77479716071e
+103	1661	8185422322994970	D:/projects/DokitLab/sunrise/build/Desktop_Qt_5_15_2_MinGW_64_bit-Release/sunrise_autogen/timestamp	8f2c77479716071e
+103	1661	8185422322994970	D:/projects/DokitLab/sunrise/build/Desktop_Qt_5_15_2_MinGW_64_bit-Release/sunrise_autogen/mocs_compilation.cpp	8f2c77479716071e
+1665	9265	8185422323961926	CMakeFiles/sunrise.dir/main.cpp.obj	8ca95f5e47368ce2
+1676	9289	8185422324069100	CMakeFiles/sunrise.dir/src/protocoleditor.cpp.obj	d65c9559ea0ea65a
+1677	9857	8185422324078868	CMakeFiles/sunrise.dir/src/scoringform.cpp.obj	af25b994589a1a8b
+1679	11829	8185422324098413	CMakeFiles/sunrise.dir/src/repository.cpp.obj	5a5fed4ff1c13f9f
+1663	12414	8185422323932383	CMakeFiles/sunrise.dir/sunrise_autogen/mocs_compilation.cpp.obj	1537703c01c690ad
+1674	12544	8185422324049606	CMakeFiles/sunrise.dir/src/exerciseprotocol.cpp.obj	64da9cf5f40d6fb6
+9265	14228	8185422399966426	CMakeFiles/sunrise.dir/src/licenseservice.cpp.obj	2b4a0c34d826320a
+1669	14974	8185422324000726	CMakeFiles/sunrise.dir/src/exercisehost.cpp.obj	6be6e813d233d1c2
+1667	20413	8185422323981221	CMakeFiles/sunrise.dir/src/sunrisewindow.cpp.obj	3c51073880c5176f
+20413	26207	8185422511431744	sunrise.exe	a9fa24329d7db518

@@ -31,6 +31,7 @@ struct Record {
     QString result;
     QString note;
     QString firstColumn; // пусто — таблица процесса из трёх колонок
+    int firstColWidth = 0; // >0 — своя ширина 1-й колонки (иначе kFirst); только для нужных упражнений
     bool hasMaxRow = false;
     QString maxValue;
     QList<Row> rows;

@@ -2483,6 +2483,8 @@ bool ExerciseHost::buildProtocolRow(FormedRow *out) const {
         score = QString::number(v);
         r.maxScore = 5;
         r.firstColumn = QStringLiteral("Уровень");
+        // Ровно под слово «Уровень» (Times 12pt); остаток — «Характер деятельности».
+        r.firstColWidth = 58;
         r.hasMaxRow = true;
         r.resultIsCopy = true;
         r.result = nb2;
@@ -2560,6 +2562,10 @@ void ExerciseHost::showProtocol(const QString &protocolId) {
     e.id = p->id;
     e.uprid = p->uprid;
     e.record = ExProtocol::parseStoredBody(p->body);
+    // Ширины колонок в БД не хранятся — для 7.1.7 восстанавливаем узкую «Уровень».
+    if (p->uprid == QLatin1String("7.1.7")) {
+        e.record.firstColWidth = 58;
+    }
     e.header = ExProtocol::loadHeader(p->header.isEmpty() ? ExProtocol::defaultHeaderPath(p->uprid) : p->header);
     // getProtocolById: заголовок, ФИО и дата рождения пациента над таблицами.
     const QString preamble = QStringLiteral("<div align='center' style='font-size:18px'><br><b>Протокол фиксации результатов исследования</b></div><br>"

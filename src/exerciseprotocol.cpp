@@ -184,11 +184,17 @@ QString summaryTable(const Entry &e) {
 
 QString processTable(const Record &r) {
     const bool four = processColumns(r) == 4;
-    // «Уровень» — узкая колонка под слово; остальное в «Характер деятельности»
-    const int firstW = (four && r.firstColumn == QLatin1String("Уровень")) ? 40 : kFirst;
+    // Своя ширина 1-й колонки (напр. «Уровень» в 7.1.7) — только если задана в Record.
+    const int firstW = (four && r.firstColWidth > 0) ? r.firstColWidth : kFirst;
     const int orW = four ? (kTableWidth - firstW - kHelp4 - kScore) : kOr3;
     const int helpW = four ? kHelp4 : kHelp3;
-    QString h = kViewTable;
+    // Без table-layout:fixed Qt игнорирует width и раздувает колонку по тексту заголовка.
+    QString h = (four && r.firstColWidth > 0)
+                    ? QStringLiteral("<table width='%1' border='1' cellspacing='0' cellpadding='0' "
+                                     "style='table-layout:fixed; border-collapse:collapse; "
+                                     "border-color:#000000; border-style:solid; margin:0px'>")
+                          .arg(kTableWidth)
+                    : kViewTable;
     const QString head = QStringLiteral("<td width='%1' align='center'><b>%2</b></td>");
     h += QStringLiteral("<tr>");
     if (four) {
@@ -401,6 +407,18 @@ Entry templateEntry(const QString &templatePath) {
         const QList<QList<Cell>> rows = parseRows(content.mid(second));
         if (!rows.isEmpty() && rows.first().size() >= 4) {
             e.record.firstColumn = plain(rows.first().first().html);
+            // Только 7.1.7: узкая «Уровень» из template.html до первого формирования.
+            if (templatePath.contains(QLatin1String("7.1.7"))) {
+                static const QRegularExpression widthRe(QStringLiteral("\\bwidth\\s*=\\s*[\"']?(\\d+)"),
+                                                        QRegularExpression::CaseInsensitiveOption);
+                const QRegularExpressionMatch wm = widthRe.match(rows.first().first().attrs);
+                if (wm.hasMatch()) {
+                    const int w = wm.captured(1).toInt();
+                    if (w > 0) {
+                        e.record.firstColWidth = w;
+                    }
+                }
+            }
         }
     }
     const QString nb = QStringLiteral("&nbsp;");
